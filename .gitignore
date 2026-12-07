@@ -6,11 +6,6 @@ __pycache__/
 build/
 dist/
 
-# Databases
-*.sqlite
-*.sqlite-*
-*.db
-
 # IDE
 .idea/
 .vscode/
