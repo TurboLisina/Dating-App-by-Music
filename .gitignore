@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Databases
+*.sqlite
+*.sqlite-*
+*.db
+
+# IDE
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*

@@ -1,0 +1,90 @@
+"""MVP genre compatibility; normalized profiles and sparse optimal transport."""
+import math
+from collections import defaultdict
+from contextlib import closing
+
+from .genre_distances import lookup, metadata, readonly
+
+K = 1.5
+
+
+def similarity(distance):
+    """Return similarity in [0, 1]; None denotes a known absent path."""
+    if distance is None:
+        return 0.0
+    if not math.isfinite(distance) or distance < 0:
+        raise ValueError('Invalid genre distance')
+    return 2 ** (-distance / K)
+
+
+def build_profile(track_counts, artist_genres):
+    """Return (genre distribution, covered track fraction).
+
+    Keys in both mappings must refer to the same artist identities.
+    Artists without genre data are excluded from the distribution.
+    """
+    mass = defaultdict(float)
+    total = covered = 0
+    for artist, count in track_counts.items():
+        if type(count) is not int or count < 0:
+            raise ValueError('Track counts must be nonnegative integers')
+        total += count
+        genres = set(artist_genres.get(artist, ()))
+        if len(genres) > 5:
+            raise ValueError('An artist cannot have more than five genres')
+        if not genres or not count:
+            continue
+        covered += count
+        for genre in sorted(genres):
+            mass[genre] += count / len(genres)
+    return ({g: v / covered for g, v in mass.items()} if covered else {},
+            covered / total if total else 0.0)
+
+
+def _validate(profile):
+    if any(not math.isfinite(v) or v < 0 for v in profile.values()):
+        raise ValueError('Invalid profile weight')
+    if profile and not math.isclose(math.fsum(profile.values()), 1.0, abs_tol=1e-9):
+        raise ValueError('Profile weights must sum to one')
+
+
+def optimal_transport(a, b, pair_similarity):
+    """Return percent similarity, or None when a profile is unavailable."""
+    _validate(a)
+    _validate(b)
+    if not a or not b:
+        return None
+    a = [(key, v) for key, v in a.items() if v > 0]
+    b = [(key, v) for key, v in b.items() if v > 0]
+    edges, weights = [], []
+    for i, (ga, _) in enumerate(a):
+        for j, (gb, _) in enumerate(b):
+            s = pair_similarity(ga, gb)
+            if not math.isfinite(s) or not 0 <= s <= 1:
+                raise ValueError('Pair similarity must be in [0, 1]')
+            if s > 0:
+                edges.append((i, j))
+                weights.append(s)
+    if not edges:
+        return 0.0
+    from scipy.optimize import linprog
+    from scipy.sparse import coo_matrix
+
+    row, col = [], []
+    for e, (i, j) in enumerate(edges):
+        row.extend((i, len(a) + j))
+        col.extend((e, e))
+    constraints = coo_matrix(([1.0] * len(row), (row, col)),
+                             shape=(len(a) + len(b), len(edges))).tocsr()
+    result = linprog([-s for s in weights], A_ub=constraints,
+                     b_ub=[v for _, v in a + b], bounds=(0, None), method='highs')
+    if not result.success:
+        raise RuntimeError(f'Transport solver failed: {result.message}')
+    return 100 * min(1.0, max(0.0, -float(result.fun)))
+
+
+def compare_genres(matrix_path, a, b):
+    """Compare known canonical genre keys using the approved matrix."""
+    with closing(readonly(matrix_path)) as db:
+        metadata(db)
+        return optimal_transport(a, b, lambda g, h: similarity(lookup(db, g, h)))
