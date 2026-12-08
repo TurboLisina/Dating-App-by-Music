@@ -5,7 +5,7 @@ from . import MusicEngine
 
 
 def main():
-    p = argparse.ArgumentParser(description='Compare two TXT libraries locally')
+    p = argparse.ArgumentParser(description='Сравнение двух TXT библиотек локально')
     p.add_argument('library_a')
     p.add_argument('library_b')
     p.add_argument('--data-dir', default='.')

@@ -1,4 +1,4 @@
-"""MVP genre compatibility; normalized profiles and sparse optimal transport."""
+"""Жанровая совместимость для MVP; нормализованные профили и разреженный оптимальный транспорт."""
 import math
 from collections import defaultdict
 from contextlib import closing
@@ -9,7 +9,7 @@ K = 1.5
 
 
 def similarity(distance):
-    """Return similarity in [0, 1]; None denotes a known absent path."""
+    """Возвращает сходство в диапазоне [0, 1]; None обозначает установленное отсутствие пути."""
     if distance is None:
         return 0.0
     if not math.isfinite(distance) or distance < 0:
@@ -18,10 +18,10 @@ def similarity(distance):
 
 
 def build_profile(track_counts, artist_genres):
-    """Return (genre distribution, covered track fraction).
+    """Возвращает распределение жанров и долю треков, для которых известны жанры.
 
-    Keys in both mappings must refer to the same artist identities.
-    Artists without genre data are excluded from the distribution.
+    Ключи в обоих словарях должны соответствовать одним и тем же артистам.
+    Артисты без данных о жанрах исключаются из распределения.
     """
     mass = defaultdict(float)
     total = covered = 0
@@ -49,7 +49,7 @@ def _validate(profile):
 
 
 def optimal_transport(a, b, pair_similarity):
-    """Return percent similarity, or None when a profile is unavailable."""
+    """Возвращает процент сходства или None, если один из профилей недоступен."""
     _validate(a)
     _validate(b)
     if not a or not b:
@@ -84,7 +84,7 @@ def optimal_transport(a, b, pair_similarity):
 
 
 def compare_genres(matrix_path, a, b):
-    """Compare known canonical genre keys using the approved matrix."""
+    """Сравнивает известные канонические ключи жанров с помощью утверждённой матрицы."""
     with closing(readonly(matrix_path)) as db:
         metadata(db)
         return optimal_transport(a, b, lambda g, h: similarity(lookup(db, g, h)))

@@ -1,4 +1,4 @@
-"""Read-only prototype of DAM artist + genre compatibility."""
+"""Прототип расчёта совместимости DAM по артистам и жанрам, работающий только на чтение."""
 import hashlib
 import json
 from collections import defaultdict
@@ -8,7 +8,7 @@ from .genre_compatibility import build_profile, compare_genres, optimal_transpor
 
 
 def artist_bounds(a, b, directed, coverage):
-    """Fixed known score or conservative bounds for a pair with missing data."""
+    """Фиксированная известная оценка или консервативные границы для пары с недостающими данными."""
     if a == b:
         return 1.0, 1.0
     paths = [directed[k] for k in ((a, b), (b, a)) if k in directed]
@@ -40,10 +40,10 @@ def combine(graph, genre):
 
 
 def ranking_score(graph, genre):
-    """Approved MVP score, not a probability; None if graph is unavailable.
+    """Утверждённая оценка совместимости для MVP, не являющаяся вероятностью; None, если данные графа недоступны.
 
-    Keep full precision for sorting. Unknown pair mass contributes no confirmed
-    similarity; diagnostic bounds remain available separately.
+    Сохраняет полную точность для сортировки. Вес пар с неизвестными связями
+    не вносит вклад в подтверждённое сходство; диагностические границы доступны отдельно.
     """
     bounds = combine(graph, genre)
     return None if bounds is None else bounds[0]
@@ -123,8 +123,8 @@ class MusicModel:
         pa, pb = normalize_counts(a), normalize_counts(b)
         if not pa or not pb:
             raise ValueError('No known artists')
-        # Fetch outgoing positive paths only for source artists in either profile.
-        # The reference LP still enumerates pair combinations for coverage bounds.
+        # Получаем только исходящие пути положительной длины для артистов из обоих профилей.
+        # Эталонная задача линейного программирования по-прежнему перебирает все пары для расчёта границ с учётом покрытия.
         directed = {}
         for src in pa.keys() | pb.keys():
             directed.update({(src, dst): d for dst, d in self.index.execute(
@@ -138,7 +138,6 @@ class MusicModel:
 
 
     def score(self, a, b):
-        """Return the single approved percentage for known artist-count profiles."""
+        """Возвращает единую утверждённую процентную оценку для профилей с известными артистами и количеством их треков."""
         graph, genre, _, _, _ = self.compare(a, b)
         return ranking_score(graph, genre)
-

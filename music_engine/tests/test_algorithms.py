@@ -5,7 +5,7 @@ from music_engine.music_compatibility import (
     artist_bounds, graph_transport, normalize_counts, ranking_score,
 )
 from music_engine.genre_compatibility import build_profile, similarity, optimal_transport
-from music_engine.importers import parse_textf
+from music_engine.importers import parse_text
 
 
 class AlgorithmTests(unittest.TestCase):

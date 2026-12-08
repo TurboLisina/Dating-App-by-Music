@@ -1,4 +1,4 @@
-"""DAM weighted genre distances. Python 3.10+, standard library only."""
+"""Подсчёт дистанции жанров по графу"""
 import argparse
 import hashlib
 import heapq
