@@ -1,0 +1,196 @@
+import type { ApiClient } from './client';
+
+import type {
+  AuthResponse,
+  Candidate,
+  Filters,
+  IdResponse,
+  ImportPreview,
+  ImportSaved,
+  ManualMusicStats,
+  MatchSummary,
+  MusicProfile,
+  NamedItem,
+  OwnProfile,
+  Photo,
+  ProfilePatch,
+  ProfileStatusState,
+  PublishedState,
+  ReactionType,
+  RegistrationState,
+  SavedFilters,
+} from '../types/api';
+
+function searchQuery(q: string) {
+  return new URLSearchParams({ q }).toString();
+}
+
+function importForm(file: File, confirm: boolean) {
+  const form = new FormData();
+
+  form.append('file', file);
+  form.append('confirm', String(confirm));
+
+  return form;
+}
+
+export function createEndpoints(api: ApiClient) {
+  return {
+    auth: () =>
+      api.json<AuthResponse>('/auth', {
+        method: 'POST',
+      }),
+
+    registration: {
+      get: () =>
+        api.json<RegistrationState>('/registration'),
+
+      complete: () =>
+        api.json<PublishedState>('/registration/complete', {
+          method: 'POST',
+        }),
+    },
+
+    profile: {
+      get: () =>
+        api.json<OwnProfile>('/profile'),
+
+      update: (data: ProfilePatch) =>
+        api.json<IdResponse>('/profile', {
+          method: 'PATCH',
+          json: data,
+        }),
+
+      setStatus: (status: 1 | 2) =>
+        api.json<ProfileStatusState>('/profile/status', {
+          method: 'PUT',
+          json: { status },
+        }),
+
+      remove: () =>
+        api.empty('/profile', {
+          method: 'DELETE',
+        }),
+    },
+
+    media: {
+      upload(file: File) {
+        const form = new FormData();
+
+        form.append('file', file);
+
+        return api.json<Photo>('/media', {
+          method: 'POST',
+          form,
+        });
+      },
+
+      get: (id: number, signal?: AbortSignal) =>
+        api.blob(`/media/${id}`, { signal }),
+
+      remove: (id: number) =>
+        api.empty(`/media/${id}`, {
+          method: 'DELETE',
+        }),
+
+      order: (media_ids: number[]) =>
+        api.empty('/media/order', {
+          method: 'PUT',
+          json: { media_ids },
+        }),
+    },
+
+    music: {
+      search: (q: string, signal?: AbortSignal) =>
+        api.json<NamedItem[]>(
+          `/music/artists?${searchQuery(q)}`,
+          { signal },
+        ),
+
+      select: (artist_ids: number[]) =>
+        api.json<ManualMusicStats>('/music/artists', {
+          method: 'PUT',
+          json: { artist_ids },
+        }),
+
+      get: () =>
+        api.json<MusicProfile | null>('/music/profile'),
+
+      preview: (file: File) =>
+        api.json<ImportPreview>('/music/import', {
+          method: 'POST',
+          form: importForm(file, false),
+        }),
+
+      confirm: (file: File) =>
+        api.json<ImportSaved>('/music/import', {
+          method: 'POST',
+          form: importForm(file, true),
+        }),
+    },
+
+    cities: {
+      search: (q: string, signal?: AbortSignal) =>
+        api.json<NamedItem[]>(
+          `/cities?${searchQuery(q)}`,
+          { signal },
+        ),
+    },
+
+    filters: {
+      get: () =>
+        api.json<SavedFilters>('/filters'),
+
+      save: (data: Filters) =>
+        api.json<Filters>('/filters', {
+          method: 'PUT',
+          json: data,
+        }),
+    },
+
+    feed: {
+      next: (signal?: AbortSignal) =>
+        api.json<Candidate | null>('/feed/next', {
+          signal,
+        }),
+    },
+
+    reactions: {
+      send: (receiver_id: number, reaction_type: ReactionType) =>
+        api.json<{ matched: boolean }>('/reactions', {
+          method: 'POST',
+          json: { receiver_id, reaction_type },
+        }),
+
+      resetDislikes: () =>
+        api.empty('/reactions/dislikes', {
+          method: 'DELETE',
+        }),
+
+      resetPostponed: () =>
+        api.empty('/reactions/postponed', {
+          method: 'DELETE',
+        }),
+    },
+
+    matches: {
+      list: () =>
+        api.json<MatchSummary[]>('/matches'),
+
+      get: (id: number) =>
+        api.json<Candidate>(`/matches/${id}`),
+
+      contact: (id: number) =>
+        api.json<{ telegram_username: string }>(
+          `/matches/${id}/contact`,
+        ),
+
+      remove: (id: number) =>
+        api.empty(`/matches/${id}`, {
+          method: 'DELETE',
+        }),
+    },
+  };
+}
+
+export type Endpoints = ReturnType<typeof createEndpoints>;
