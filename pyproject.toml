@@ -12,6 +12,7 @@ dependencies = [
     "Pillow",
     "python-multipart",
     "scipy",
+    "vercel-blob==0.6.4",
 ]
 
 [tool.vercel]
