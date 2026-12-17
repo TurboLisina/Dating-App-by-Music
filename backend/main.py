@@ -10,6 +10,8 @@ from backend.routers.profile import router as profile_router
 
 from backend.routers.media import router as media_router
 
+from backend.routers.music import router as music_router
+
 app = FastAPI(title="DAM API")
 
 app.include_router(auth_router, prefix="/api/v1")
@@ -19,6 +21,8 @@ app.include_router(registration_router, prefix="/api/v1")
 app.include_router(profile_router, prefix="/api/v1")
 
 app.include_router(media_router, prefix="/api/v1")
+
+app.include_router(music_router, prefix="/api/v1")
 
 @app.get("/health")
 def health():
