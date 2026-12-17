@@ -1,262 +1,125 @@
-import os
-import time
 from datetime import date
 
-import pytest
-from fastapi.testclient import TestClient
-
-from backend.main import app
 from backend.database import get_connection
-from backend.tests.test_auth import TEST_TOKEN, create_init_data
 
-client = TestClient(app)
+PROFILE = {
+    "name": "Александр",
+    "birth_date": "2000-05-15",
+    "gender": 1,
+    "city_id": 1,
+    "description": "Люблю музыку",
+}
 
 
-def test_profile_without_header():
+def test_profile_without_header(client):
     response = client.patch("/api/v1/profile", json={})
     assert response.status_code == 401
 
 
-@pytest.mark.skipif(
-    os.getenv("RUN_DB_TESTS") != "1",
-    reason="Требуется тестовая PostgreSQL"
-)
-def test_profile_update(monkeypatch):
-    monkeypatch.setenv("BOT_TOKEN", TEST_TOKEN)
-    monkeypatch.setenv("DB_NAME", "dam_test")
+def test_profile_update(client, create_user):
+    user_id, headers = create_user(900000003)
 
-    telegram_id = 900000003
-
-    data = create_init_data(int(time.time()), telegram_id)
-    headers = {"Authorization": f"tma {data}"}
+    for invalid in (
+        {"birth_date": date.today().isoformat()},
+        {"city_id": 999999},
+        {"name": "   "},
+    ):
+        response = client.patch(
+            "/api/v1/profile", headers=headers, json={**PROFILE, **invalid}
+        )
+        assert response.status_code == 422, invalid
 
     with get_connection() as conn:
-        assert conn.execute(
-            "SELECT current_database()"
-        ).fetchone()[0] == "dam_test"
+        result = conn.execute(
+            "SELECT name FROM users WHERE id = %s", (user_id,)
+        ).fetchone()
 
-        assert conn.execute(
-            "SELECT id FROM users WHERE telegram_id = %s",
-            (telegram_id,)
-        ).fetchone() is None
+        assert result[0] is None
 
-    try:
-        # Создаём тестового пользователя
-        response = client.post("/api/v1/auth", headers=headers)
-        assert response.status_code == 200
+    response = client.patch("/api/v1/profile", headers=headers, json=PROFILE)
+    assert response.status_code == 200
 
-        user_id = response.json()["id"]
+    with get_connection() as conn:
+        result = conn.execute(
+            """
+            SELECT name, birth_date, gender,
+                   city_id, description, status
+            FROM users
+            WHERE id = %s
+            """,
+            (user_id,),
+        ).fetchone()
 
-        profile = {
-            "name": "Александр",
-            "birth_date": "2000-05-15",
-            "gender": 1,
-            "city_id": 1,
-            "description": "Люблю музыку"
-        }
+    assert result == ("Александр", date(2000, 5, 15), 1, 1, "Люблю музыку", 0)
 
-        # Проверяем возраст младше 18 лет
-        response = client.patch(
-            "/api/v1/profile",
-            headers=headers,
-            json={**profile, "birth_date": date.today().isoformat()}
-        )
 
-        assert response.status_code == 422
-
-        # Проверяем несуществующий город
-        response = client.patch(
-            "/api/v1/profile",
-            headers=headers,
-            json={**profile, "city_id": 999999}
-        )
-
-        assert response.status_code == 422
-
-        # Проверяем пустое имя
-        response = client.patch(
-            "/api/v1/profile",
-            headers=headers,
-            json={**profile, "name": "   "}
-        )
-
-        assert response.status_code == 422
-
-        # Проверяем, что ошибочные запросы не изменили анкету
-        with get_connection() as conn:
-            result = conn.execute(
-                "SELECT name FROM users WHERE id = %s",
-                (user_id,)
-            ).fetchone()
-
-            assert result[0] is None
-
-        # Сохраняем корректную анкету
-        response = client.patch(
-            "/api/v1/profile",
-            headers=headers,
-            json=profile
-        )
-
-        assert response.status_code == 200
-
-        # Проверяем сохранённые данные в PostgreSQL
-        with get_connection() as conn:
-            result = conn.execute(
-                """
-                SELECT name, birth_date, gender,
-                       city_id, description, status
-                FROM users
-                WHERE id = %s
-                """,
-                (user_id,)
-            ).fetchone()
-
-        assert result == (
-            "Александр",
-            date(2000, 5, 15),
-            1,
-            1,
-            "Люблю музыку",
-            0
-        )
-
-    finally:
-        # Удаляем тестового пользователя
-        with get_connection() as conn:
-            conn.execute(
-                "DELETE FROM users WHERE telegram_id = %s",
-                (telegram_id,)
-            )
-def test_get_profile_without_header():
+def test_get_profile_without_header(client):
     response = client.get("/api/v1/profile")
-
     assert response.status_code == 401
 
-@pytest.mark.skipif(
-    os.getenv("RUN_DB_TESTS") != "1",
-    reason="Требуется тестовая PostgreSQL"
-)
-def test_get_profile(monkeypatch):
-    monkeypatch.setenv("BOT_TOKEN", TEST_TOKEN)
-    monkeypatch.setenv("DB_NAME", "dam_test")
 
-    telegram_id = 900000015
+def test_get_profile(client, create_user):
+    user_id, headers = create_user(900000015)
 
-    data = create_init_data(int(time.time()), telegram_id)
-    headers = {"Authorization": f"tma {data}"}
+    response = client.get("/api/v1/profile", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": user_id,
+        "status": 0,
+        "telegram_username": "test_pavel",
+        "name": None,
+        "birth_date": None,
+        "age": None,
+        "gender": None,
+        "city_id": None,
+        "city_name": None,
+        "description": "",
+        "favorite_tracks": [],
+        "photos": [],
+    }
+
+    response = client.patch("/api/v1/profile", headers=headers, json=PROFILE)
+    assert response.status_code == 200
 
     with get_connection() as conn:
-        assert conn.execute(
-            "SELECT current_database()"
-        ).fetchone()[0] == "dam_test"
+        photos = []
 
-        assert conn.execute(
-            "SELECT id FROM users WHERE telegram_id = %s",
-            (telegram_id,)
-        ).fetchone() is None
+        # Порядок вставки намеренно отличается от порядка показа.
+        for position in (2, 1):
+            photo_id = conn.execute(
+                """
+                INSERT INTO user_media
+                    (user_id, storage_key, position)
+                VALUES (%s, %s, %s)
+                RETURNING id
+                """,
+                (user_id, f"test/{user_id}/{position}.webp", position),
+            ).fetchone()[0]
 
-    try:
-        # Создаём пользователя
-        response = client.post("/api/v1/auth", headers=headers)
-        assert response.status_code == 200
+            photos.append({"id": photo_id, "position": position})
 
-        user_id = response.json()["id"]
+    response = client.get("/api/v1/profile", headers=headers)
+    assert response.status_code == 200
 
-        # Получаем незаполненную анкету
-        response = client.get("/api/v1/profile", headers=headers)
+    result = response.json()
 
-        assert response.status_code == 200
-        assert response.json() == {
-            "id": user_id,
-            "status": 0,
-            "telegram_username": "test_pavel",
-            "name": None,
-            "birth_date": None,
-            "age": None,
-            "gender": None,
-            "city_id": None,
-            "city_name": None,
-            "description": "",
-            "favorite_tracks": [],
-            "photos": []
-        }
+    for key, value in PROFILE.items():
+        assert result[key] == value
 
-        # Заполняем личные данные
-        profile = {
-            "name": "Александр",
-            "birth_date": "2000-05-15",
-            "gender": 1,
-            "city_id": 1,
-            "description": "Люблю музыку"
-        }
+    birth = date.fromisoformat(PROFILE["birth_date"])
+    today = date.today()
 
-        response = client.patch(
-            "/api/v1/profile",
-            headers=headers,
-            json=profile
-        )
+    age = (
+        today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
+    )
 
-        assert response.status_code == 200
+    assert result["age"] == age
+    assert result["city_name"] == "Пермь"
+    assert result["status"] == 0
+    assert result["photos"] == photos[::-1]
 
-        # Создаём тестовые записи фотографий
-        with get_connection() as conn:
-            photos = []
+    with get_connection() as conn:
+        conn.execute("UPDATE users SET status = 3 WHERE id = %s", (user_id,))
 
-            for position in (2, 1):
-                photo_id = conn.execute(
-                    """
-                    INSERT INTO user_media
-                        (user_id, storage_key, position)
-                    VALUES (%s, %s, %s)
-                    RETURNING id
-                    """,
-                    (
-                        user_id,
-                        f"test/{user_id}/{position}.webp",
-                        position
-                    )
-                ).fetchone()[0]
-
-                photos.append({
-                    "id": photo_id,
-                    "position": position
-                })
-
-        # Получаем заполненную анкету
-        response = client.get("/api/v1/profile", headers=headers)
-        assert response.status_code == 200
-
-        result = response.json()
-
-        for key, value in profile.items():
-            assert result[key] == value
-
-        birth = date.fromisoformat(profile["birth_date"])
-        today = date.today()
-
-        age = today.year - birth.year - (
-            (today.month, today.day) < (birth.month, birth.day)
-        )
-
-        assert result["age"] == age
-        assert result["city_name"] == "Пермь"
-        assert result["status"] == 0
-        assert result["photos"] == photos[::-1]
-
-        # Заблокированный пользователь не получает анкету
-        with get_connection() as conn:
-            conn.execute(
-                "UPDATE users SET status = 3 WHERE id = %s",
-                (user_id,)
-            )
-
-        response = client.get("/api/v1/profile", headers=headers)
-        assert response.status_code == 403
-
-    finally:
-        with get_connection() as conn:
-            conn.execute(
-                "DELETE FROM users WHERE telegram_id = %s",
-                (telegram_id,)
-            )
+    response = client.get("/api/v1/profile", headers=headers)
+    assert response.status_code == 403

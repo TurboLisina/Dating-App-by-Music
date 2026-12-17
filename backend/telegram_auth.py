@@ -12,40 +12,24 @@ def validate_init_data(init_data: str, bot_token: str) -> dict:
     pairs = parse_qsl(init_data, strict_parsing=True)
     data = dict(pairs)
 
+    # В словаре одинаковые ключи объединяются. Так обнаруживаем дубли в initData
     if len(pairs) != len(data):
         raise ValueError("Повторяющиеся параметры")
 
-    # Извлекаем подпись Telegram
     received_hash = data.pop("hash", "")
 
     if not received_hash or not bot_token:
         raise ValueError("Отсутствует подпись или токен")
 
-    # Сортируем параметры для проверки подписи
-    check_string = "\n".join(
-        f"{key}={value}"
-        for key, value in sorted(data.items())
-    )
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
 
     # Формируем секретный ключ
-    secret = hmac.new(
-        b"WebAppData",
-        bot_token.encode(),
-        hashlib.sha256
-    ).digest()
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
 
     # Вычисляем ожидаемую подпись
-    expected_hash = hmac.new(
-        secret,
-        check_string.encode(),
-        hashlib.sha256
-    ).hexdigest()
+    expected_hash = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
 
-    # Проверяем подлинность данных
-    if not hmac.compare_digest(
-        expected_hash.encode(),
-        received_hash.encode()
-    ):
+    if not hmac.compare_digest(expected_hash.encode(), received_hash.encode()):
         raise ValueError("Неверная подпись")
 
     # Проверяем срок действия авторизации
@@ -55,7 +39,6 @@ def validate_init_data(init_data: str, bot_token: str) -> dict:
     if age < 0 or age > 3600:
         raise ValueError("Недействительная дата авторизации")
 
-    # Извлекаем подтверждённые данные пользователя
     user = json.loads(data.get("user", "{}"))
 
     if not isinstance(user, dict):

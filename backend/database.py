@@ -1,16 +1,8 @@
-import os
-
 import psycopg
-from dotenv import load_dotenv
 
-load_dotenv()
+from backend.config import get_db_config
 
 
-def get_connection():
-    return psycopg.connect(
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT"),
-        dbname=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-    )
+# Открываем отдельное соединение с PostgreSQL фиксирует изменения при успехе и откатывает их при исключении
+def get_connection() -> psycopg.Connection:
+    return psycopg.connect(**get_db_config())

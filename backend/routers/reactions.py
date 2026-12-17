@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StrictInt
 
 from backend.database import get_connection
-from backend.routers.auth import require_telegram_user
+from backend.routers.auth import require_telegram_user, require_username
 from backend.routers.feed import get_feed_candidates
 
 router = APIRouter()
@@ -10,73 +10,111 @@ router = APIRouter()
 
 class ReactionData(BaseModel):
     receiver_id: StrictInt = Field(gt=0, le=2**63 - 1)
+    # 1 — лайк, 2 — дизлайк, 3 — отложить анкету.
     reaction_type: StrictInt = Field(ge=1, le=3)
+
+
+def _lock_users(conn, telegram_id: int, receiver_id: int):
+    #Блокирует обе анкеты в порядке ID чтобы избежать взаимной блокировки
+    
+    return conn.execute(
+        """
+        SELECT id, telegram_id, status,
+            EXTRACT(YEAR FROM AGE(
+                CURRENT_DATE, birth_date
+            ))::int
+        FROM users
+        WHERE telegram_id = %s OR id = %s
+        ORDER BY id
+        FOR UPDATE
+        """,
+        (telegram_id, receiver_id),
+    ).fetchall()
+
+
+def _is_active_adult(row) -> bool:
+    if row is None:
+        return False
+
+
+    _, _, status, age = row
+    return status == 1 and age is not None and age >= 18
+
+
+# Для одной пары отправитель → получатель храним одну реакцию.
+# При замене отложенной реакции обновляем её тип и время.
+def _save_reaction(conn, sender_id: int, receiver_id: int, reaction_type: int) -> None:
+    conn.execute(
+        """
+        INSERT INTO reactions
+            (sender_id, receiver_id, reaction_type)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (sender_id, receiver_id)
+        DO UPDATE SET
+            reaction_type = EXCLUDED.reaction_type,
+            created_at = NOW()
+        """,
+        (sender_id, receiver_id, reaction_type),
+    )
+
+
+def _create_match_if_mutual(
+    conn, sender_id: int, receiver_id: int, pair: tuple[int, int]
+) -> bool:
+    # Ищем встречный лайк, поэтому меняем отправителя и получателя местами.
+    incoming = conn.execute(
+        """
+        SELECT 1 FROM reactions
+        WHERE sender_id = %s
+            AND receiver_id = %s
+            AND reaction_type = 1
+        """,
+        (receiver_id, sender_id),
+    ).fetchone()
+
+    if incoming is None:
+        return False
+
+    conn.execute(
+        """
+        INSERT INTO matches
+            (user_a_id, user_b_id)
+        VALUES (%s, %s)
+        ON CONFLICT DO NOTHING
+        """,
+        pair,
+    )
+
+    return True
 
 
 @router.post("/reactions")
 def create_reaction(
     reaction: ReactionData,
-    user: dict = Depends(require_telegram_user)
+    user: dict = Depends(require_telegram_user),
 ):
-    username = user.get("username")
-
-    if not isinstance(username, str) or not username.strip():
-        raise HTTPException(403, "Telegram username required")
+    require_username(user)
+    telegram_id = user["id"]
+    receiver_id = reaction.receiver_id
+    reaction_type = reaction.reaction_type
 
     with get_connection() as conn:
-
-        # Блокируем обе анкеты в порядке их ID
-        users = conn.execute(
-            """
-            SELECT id, telegram_id, status,
-                EXTRACT(YEAR FROM AGE(
-                    CURRENT_DATE, birth_date
-                ))::int
-            FROM users
-            WHERE telegram_id = %s OR id = %s
-            ORDER BY id
-            FOR UPDATE
-            """,
-            (user["id"], reaction.receiver_id)
-        ).fetchall()
-
-        sender = next(
-            (row for row in users if row[1] == user["id"]),
-            None
-        )
-
-        if (
-            sender is None
-            or sender[2] != 1
-            or sender[3] is None
-            or sender[3] < 18
-        ):
+        # Держим блокировки до конца транзакции чтобы одновременные лайки обрабатывались последовательно
+        users = _lock_users(conn, telegram_id, receiver_id)
+        sender = next((row for row in users if row[1] == telegram_id), None)
+        if not _is_active_adult(sender):
             raise HTTPException(403, "Reactions unavailable")
 
         sender_id = sender[0]
-        receiver_id = reaction.receiver_id
-        reaction_type = reaction.reaction_type
-
         if sender_id == receiver_id:
             raise HTTPException(422, "Self reaction forbidden")
 
-        receiver = next(
-            (row for row in users if row[0] == receiver_id),
-            None
-        )
-
-        if (
-            receiver is None
-            or receiver[2] != 1
-            or receiver[3] is None
-            or receiver[3] < 18
-        ):
+        receiver = next((row for row in users if row[0] == receiver_id), None)
+        if not _is_active_adult(receiver):
             raise HTTPException(409, "Candidate unavailable")
 
-        pair = (
-            min(sender_id, receiver_id),
-            max(sender_id, receiver_id)
-        )
+        # Меньший ID всегда идёт первым поэтому у пары один ключ 
+        pair = (min(sender_id, receiver_id), max(sender_id, receiver_id))
 
         # Проверяем существующую взаимную симпатию
         match = conn.execute(
@@ -84,7 +122,7 @@ def create_reaction(
             SELECT 1 FROM matches
             WHERE user_a_id = %s AND user_b_id = %s
             """,
-            pair
+            pair,
         ).fetchone()
 
         if match is not None:
@@ -100,7 +138,7 @@ def create_reaction(
             FROM reactions
             WHERE sender_id = %s AND receiver_id = %s
             """,
-            (sender_id, receiver_id)
+            (sender_id, receiver_id),
         ).fetchone()
 
         if previous is not None and previous[0] in (1, 2):
@@ -109,63 +147,26 @@ def create_reaction(
 
             raise HTTPException(409, "Reaction already exists")
 
-        # Повторно проверяем допустимость кандидата
-        if not get_feed_candidates(
-            conn, sender_id, receiver_id
-        ):
+        if not get_feed_candidates(conn, sender_id, receiver_id):
             raise HTTPException(409, "Candidate unavailable")
 
-        # Сохраняем или обновляем реакцию
-        conn.execute(
-            """
-            INSERT INTO reactions
-                (sender_id, receiver_id, reaction_type)
-            VALUES (%s, %s, %s)
-            ON CONFLICT (sender_id, receiver_id)
-            DO UPDATE SET
-                reaction_type = EXCLUDED.reaction_type,
-                created_at = NOW()
-            """,
-            (sender_id, receiver_id, reaction_type)
-        )
-
+        # Сохраняем реакцию и возможный мэтч в одной транзакции
+        _save_reaction(conn, sender_id, receiver_id, reaction_type)
         matched = False
 
-        # Если поставлен лайк, проверяем встречную реакцию
         if reaction_type == 1:
-            incoming = conn.execute(
-                """
-                SELECT 1 FROM reactions
-                WHERE sender_id = %s
-                    AND receiver_id = %s
-                    AND reaction_type = 1
-                """,
-                (receiver_id, sender_id)
-            ).fetchone()
-
-            if incoming is not None:
-                conn.execute(
-                    """
-                    INSERT INTO matches
-                        (user_a_id, user_b_id)
-                    VALUES (%s, %s)
-                    ON CONFLICT DO NOTHING
-                    """,
-                    pair
-                )
-
-                matched = True
+            matched = _create_match_if_mutual(conn, sender_id, receiver_id, pair)
 
     return {"matched": matched}
-def reset_reactions(user, reaction_type):
-    username = user.get("username")
 
-    if not isinstance(username, str) or not username.strip():
-        raise HTTPException(403, "Telegram username required")
+
+# Для сброса дизлайков и отложенных анкет используется один запрос
+# Тип реакции выбирает соответствующий обработчик ниже.
+def reset_reactions(user: dict, reaction_type: int) -> None:
+    require_username(user)
 
     with get_connection() as conn:
 
-        # Проверяем пользователя и блокируем его строку
         owner = conn.execute(
             """
             SELECT id FROM users
@@ -176,7 +177,7 @@ def reset_reactions(user, reaction_type):
                 )) >= 18
             FOR UPDATE
             """,
-            (user["id"],)
+            (user["id"],),
         ).fetchone()
 
         if owner is None:
@@ -189,19 +190,15 @@ def reset_reactions(user, reaction_type):
             WHERE sender_id = %s
                 AND reaction_type = %s
             """,
-            (owner[0], reaction_type)
+            (owner[0], reaction_type),
         )
 
 
 @router.delete("/reactions/dislikes", status_code=204)
-def reset_dislikes(
-    user: dict = Depends(require_telegram_user)
-):
+def reset_dislikes(user: dict = Depends(require_telegram_user)):
     reset_reactions(user, 2)
 
 
 @router.delete("/reactions/postponed", status_code=204)
-def reset_postponed(
-    user: dict = Depends(require_telegram_user)
-):
+def reset_postponed(user: dict = Depends(require_telegram_user)):
     reset_reactions(user, 3)
