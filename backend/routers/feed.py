@@ -1,6 +1,6 @@
 import sqlite3
 from math import isfinite
-
+from time import perf_counter
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.rows import dict_row
 
@@ -211,9 +211,25 @@ def get_next_profile(
 
             # Рассчитываем совместимость
             try:
+                start = perf_counter()
+
                 with MusicEngine(CATALOG_PATH.parent) as engine:
+                    print(
+                        "ENGINE INIT:",
+                        round(perf_counter() - start, 3),
+                        flush=True
+                    )
+
+                    start = perf_counter()
+
                     candidate, score = select_feed_candidate(
                         engine, own_music, candidates
+                    )
+
+                    print(
+                        "COMPATIBILITY:",
+                        round(perf_counter() - start, 3),
+                        flush=True
                     )
 
             except (
