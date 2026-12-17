@@ -16,6 +16,8 @@ from backend.routers.cities import router as cities_router
 
 from backend.routers.filters import router as filters_router
 
+from backend.routers.feed import router as feed_router
+
 app = FastAPI(title="DAM API")
 
 app.include_router(auth_router, prefix="/api/v1")
@@ -31,6 +33,8 @@ app.include_router(music_router, prefix="/api/v1")
 app.include_router(cities_router, prefix="/api/v1")
 
 app.include_router(filters_router, prefix="/api/v1")
+
+app.include_router(feed_router, prefix="/api/v1")
 
 @app.get("/health")
 def health():

@@ -17,7 +17,7 @@ ALGORITHM_VERSION = 'dam-1.0'
 class MusicProfile:
     # Неизменяемые пары (ID артиста, положительное количество треков)
     artist_counts: tuple[tuple[int, int], ...]
-    total_tracks: int
+    total_tracks: int | None
     catalog_id: str
     duplicate_tracks: int = 0
     invalid_lines: int = 0
@@ -28,11 +28,18 @@ class MusicProfile:
         return dict(self.artist_counts)
 
     @property
-    def known_tracks(self) -> int:
+    def known_tracks(self) -> int | None:
+        if self.total_tracks is None:
+            return None
+
         return sum(n for _, n in self.artist_counts)
 
+
     @property
-    def known_coverage(self) -> float:
+    def known_coverage(self) -> float | None:
+        if self.total_tracks is None:
+            return None
+
         return self.known_tracks / self.total_tracks
 
 
@@ -45,10 +52,10 @@ class CompatibilityResult:
     artist_diagnostic_upper: float
     unknown_artist_pairs: int
     total_artist_pairs: int
-    known_coverage_a: float
-    known_coverage_b: float
-    genre_coverage_a: float
-    genre_coverage_b: float
+    known_coverage_a: float | None
+    known_coverage_b: float | None
+    genre_coverage_a: float | None
+    genre_coverage_b: float | None
     catalog_version: str
     algorithm_version: str = ALGORITHM_VERSION
 
@@ -127,14 +134,51 @@ class MusicEngine:
             if type(count) is not int or count <= 0:
                 raise ValueError('Track counts must be positive integers')
 
-    def profile_from_ids(self, counts: Mapping[int, int], *, total_tracks: int, catalog_id: str) -> MusicProfile:
-        """Восстанавливает сохранённые агрегированные данные; общее количество включает распознанные треки неизвестных артистов."""
+    def profile_from_ids(
+        self,
+        counts: Mapping[int, int],
+        *,
+        total_tracks: int | None,
+        catalog_id: str
+    ) -> MusicProfile:
+
         self._validate_counts(counts)
+
         if catalog_id != self.catalog_id:
-            raise ValueError('Profile catalog identity changed; reimport or migrate')
-        if type(total_tracks) is not int or total_tracks < sum(counts.values()):
-            raise ValueError('total_tracks must be an integer >= known tracks')
-        return MusicProfile(tuple(sorted(counts.items())), total_tracks, catalog_id)
+            raise ValueError("Profile catalog identity changed")
+
+        if total_tracks is None:
+            if len(counts) > 50 or any(
+                count != 1 for count in counts.values()
+            ):
+                raise ValueError("Invalid manual profile")
+
+        elif (
+            type(total_tracks) is not int
+            or total_tracks < sum(counts.values())
+        ):
+            raise ValueError("Invalid total_tracks")
+
+        return MusicProfile(
+            tuple(sorted(counts.items())),
+            total_tracks,
+            catalog_id
+        )
+    def profile_from_artists(self, ids: list[int]) -> MusicProfile:
+        if not 1 <= len(ids) <= 50:
+            raise ValueError("Select 1–50 artists")
+
+        if any(type(aid) is not int for aid in ids):
+            raise ValueError("Invalid artist ID")
+
+        if len(ids) != len(set(ids)):
+            raise ValueError("Duplicate artists")
+
+        return self.profile_from_ids(
+            {aid: 1 for aid in ids},
+            total_tracks=None,
+            catalog_id=self.catalog_id
+        )
 
     def import_counts(self, counts: Mapping[str,int]) -> MusicProfile:
         """Импортирует имена артистов с уже подсчитанным количеством треков, например из другого приложения."""
@@ -166,10 +210,36 @@ class MusicEngine:
             raise ValueError('Invalid or noncanonical profile entries')
         return restored.counts
 
-    def compare(self, a: MusicProfile, b: MusicProfile) -> CompatibilityResult:
-        left,right = self._checked_profile(a), self._checked_profile(b)
-        graph, genre, bounds, ca, cb = self._model.compare(left,right)
-        return CompatibilityResult(ranking_score(graph,genre),graph[0],genre,bounds[1],graph[1],graph[2],graph[3],a.known_coverage,b.known_coverage,ca*a.known_coverage,cb*b.known_coverage,self.catalog_version)
+    def compare(
+        self,
+        a: MusicProfile,
+        b: MusicProfile
+    ) -> CompatibilityResult:
 
+        left = self._checked_profile(a)
+        right = self._checked_profile(b)
+
+        graph, genre, bounds, ca, cb = self._model.compare(
+            left, right
+        )
+
+        coverage_a = a.known_coverage
+        coverage_b = b.known_coverage
+
+        return CompatibilityResult(
+            ranking_score(graph, genre),
+            graph[0],
+            genre,
+            bounds[1],
+            graph[1],
+            graph[2],
+            graph[3],
+            coverage_a,
+            coverage_b,
+            ca * coverage_a if coverage_a is not None else None,
+            cb * coverage_b if coverage_b is not None else None,
+            self.catalog_version
+        )
+    
     def score(self, a: MusicProfile, b: MusicProfile) -> float:
         return self.compare(a,b).compatibility

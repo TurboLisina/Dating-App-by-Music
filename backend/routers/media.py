@@ -10,6 +10,7 @@ from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from backend.routers.feed import get_feed_candidates
 
 router = APIRouter()
 
@@ -129,22 +130,56 @@ def get_photo(
     user: dict = Depends(require_telegram_user)
 ):
     with get_connection() as conn:
-        result = conn.execute(
+
+        # Получаем пользователя, запрашивающего фотографию
+        viewer = conn.execute(
             """
-            SELECT user_media.storage_key
-            FROM user_media
-            JOIN users ON users.id = user_media.user_id
-            WHERE user_media.id = %s
-                AND users.telegram_id = %s
-                AND users.status IN (0, 1, 2)
+            SELECT id, status
+            FROM users
+            WHERE telegram_id = %s
             """,
-            (media_id, user["id"])
+            (user["id"],)
         ).fetchone()
 
-    if result is None:
-        raise HTTPException(404, "Photo not found")
+        if viewer is None or viewer[1] not in (0, 1, 2):
+            raise HTTPException(404, "Photo not found")
 
-    path = get_storage_root() / result[0]
+        viewer_id, viewer_status = viewer
+
+        # Получаем фотографию и её владельца
+        result = conn.execute(
+            """
+            SELECT storage_key, user_id
+            FROM user_media
+            WHERE id = %s
+            """,
+            (media_id,)
+        ).fetchone()
+
+        if result is None:
+            raise HTTPException(404, "Photo not found")
+
+        storage_key, owner_id = result
+
+        # Если фотография чужая, проверяем право доступа
+        if viewer_id != owner_id:
+            username = user.get("username")
+
+            if (
+                viewer_status != 1
+                or not isinstance(username, str)
+                or not username.strip()
+            ):
+                raise HTTPException(404, "Photo not found")
+
+            candidates = get_feed_candidates(
+                conn, viewer_id, owner_id
+            )
+
+            if not candidates:
+                raise HTTPException(404, "Photo not found")
+
+    path = get_storage_root() / storage_key
 
     try:
         data = path.read_bytes()
@@ -156,6 +191,7 @@ def get_photo(
         media_type="image/webp",
         headers={"Cache-Control": "no-store"}
     )
+
 @router.delete("/media/{media_id}", status_code=204)
 def delete_photo(
     media_id: int,

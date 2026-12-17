@@ -186,6 +186,34 @@ class EngineTests(unittest.TestCase):
         proc=subprocess.run([sys.executable,'-m','music_engine',str(a),str(b),'--data-dir',str(self.root)],capture_output=True,text=True,timeout=60)
         self.assertEqual(proc.returncode,0,proc.stderr)
         self.assertAlmostEqual(json.loads(proc.stdout)['compatibility'],(75+100*2**(-1/1.5))/2)
+    def test_manual_profile(self):
+        e = self.engine()
+        profile = e.profile_from_artists([1, 2])
 
+        self.assertEqual(profile.counts, {1: 1, 2: 1})
+        self.assertIsNone(profile.total_tracks)
+        self.assertIsNone(profile.known_tracks)
+        self.assertIsNone(profile.known_coverage)
+
+    def test_manual_compatibility(self):
+        e = self.engine()
+
+        manual = e.profile_from_artists([1, 2])
+        imported = e.import_counts({"a": 5, "b": 5})
+
+        result = e.compare(manual, imported)
+
+        self.assertAlmostEqual(result.compatibility, 100)
+        self.assertIsNone(result.known_coverage_a)
+        self.assertIsNone(result.genre_coverage_a)
+        self.assertEqual(result.known_coverage_b, 1.0)
+
+    def test_invalid_manual_profile(self):
+        e = self.engine()
+
+        for ids in ([], [1, 1], [999], [True]):
+            with self.subTest(ids=ids):
+                with self.assertRaises(ValueError):
+                    e.profile_from_artists(ids)
 
 if __name__=='__main__': unittest.main()
