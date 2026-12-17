@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 
 import logging
 
-from backend.routers.media import get_storage_root
+from backend.routers.media import get_storage_root, remove_photo
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -274,9 +274,9 @@ def delete_profile(
                 logger.error("Invalid photo storage path")
                 continue
 
-            path.unlink(missing_ok=True)
+            remove_photo(storage_key)
 
-        except OSError:
+        except Exception:
             logger.exception(
                 "Photo cleanup failed for user %s",
                 user_id

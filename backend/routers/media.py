@@ -393,3 +393,12 @@ def update_media_order(
             )
 
     return Response(status_code=204)
+def photo_exists(storage_key):
+    if os.getenv("MEDIA_STORAGE") == "blob":
+        try:
+            read_photo(storage_key)
+            return True
+        except FileNotFoundError:
+            return False
+
+    return (get_storage_root() / storage_key).is_file()

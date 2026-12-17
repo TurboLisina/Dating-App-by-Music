@@ -6,7 +6,7 @@ from backend.routers.auth import require_telegram_user
 from datetime import date
 
 from backend.routers.music import open_catalog
-from backend.routers.media import get_storage_root
+from backend.routers.media import photo_exists
 
 router = APIRouter()
 
@@ -228,7 +228,7 @@ def publish_profile(user, allowed_status):
 
             if (
                 saved_position != position
-                or not (get_storage_root() / storage_key).is_file()
+                or not photo_exists(storage_key)
             ):
                 raise HTTPException(409, "Invalid photos")
 
