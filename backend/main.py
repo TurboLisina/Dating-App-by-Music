@@ -20,6 +20,8 @@ from backend.routers.feed import router as feed_router
 
 from backend.routers.reactions import router as reactions_router
 
+from backend.routers.matches import router as matches_router
+
 app = FastAPI(title="DAM API")
 
 app.include_router(auth_router, prefix="/api/v1")
@@ -39,6 +41,8 @@ app.include_router(filters_router, prefix="/api/v1")
 app.include_router(feed_router, prefix="/api/v1")
 
 app.include_router(reactions_router, prefix="/api/v1")
+
+app.include_router(matches_router, prefix="/api/v1")
 
 @app.get("/health")
 def health():

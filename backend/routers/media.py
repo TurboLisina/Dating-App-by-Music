@@ -11,6 +11,7 @@ from backend.routers.auth import require_telegram_user
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from backend.routers.feed import get_feed_candidates
+from backend.routers.matches import get_match_candidates
 
 router = APIRouter()
 
@@ -162,22 +163,46 @@ def get_photo(
         storage_key, owner_id = result
 
         # Если фотография чужая, проверяем право доступа
+                # Проверяем доступ к чужим фотографиям
         if viewer_id != owner_id:
             username = user.get("username")
 
             if (
-                viewer_status != 1
+                viewer_status not in (1, 2)
                 or not isinstance(username, str)
                 or not username.strip()
             ):
                 raise HTTPException(404, "Photo not found")
 
-            candidates = get_feed_candidates(
+            # Проверяем наличие взаимной симпатии
+            match = get_match_candidates(
                 conn, viewer_id, owner_id
             )
 
-            if not candidates:
-                raise HTTPException(404, "Photo not found")
+            if match:
+                adult = conn.execute(
+                    """
+                    SELECT 1 FROM users
+                    WHERE id = %s
+                        AND status IN (1, 2)
+                        AND EXTRACT(YEAR FROM AGE(
+                            CURRENT_DATE, birth_date
+                        )) >= 18
+                    """,
+                    (viewer_id,)
+                ).fetchone()
+
+                if adult is None:
+                    raise HTTPException(404, "Photo not found")
+
+            else:
+                # Если мэтча нет, проверяем правила ленты
+                candidates = get_feed_candidates(
+                    conn, viewer_id, owner_id
+                )
+
+                if not candidates:
+                    raise HTTPException(404, "Photo not found")
 
     path = get_storage_root() / storage_key
 
@@ -324,3 +349,4 @@ def update_media_order(
             )
 
     return Response(status_code=204)
+
