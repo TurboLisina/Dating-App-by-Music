@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+psycopg[binary]
+python-dotenv
+pytest
+httpx
+Pillow
+python-multipart
+scipy
