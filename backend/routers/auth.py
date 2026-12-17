@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import APIKeyHeader
 
 from backend.telegram_auth import validate_init_data
 from backend.config import get_bot_token
@@ -6,6 +7,10 @@ from backend.database import get_connection
 
 router = APIRouter()
 
+authorization_header = APIKeyHeader(
+    name="Authorization",
+    auto_error=False
+)
 
 def get_or_create_user(telegram_id, username):
     with get_connection() as conn:
@@ -37,7 +42,7 @@ def get_or_create_user(telegram_id, username):
 
 
 def require_telegram_user(
-    authorization: str | None = Header(default=None)
+    authorization: str | None = Depends(authorization_header)
 ):
     if not authorization or not authorization.startswith("tma "):
         raise HTTPException(status_code=401, detail="Unauthorized")
