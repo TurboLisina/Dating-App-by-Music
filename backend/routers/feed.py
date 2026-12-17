@@ -6,9 +6,7 @@ from psycopg.rows import dict_row
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-from backend.routers.music import CATALOG_PATH
-from music_engine import MusicEngine
-
+from backend.routers.music import get_music_engine
 router = APIRouter()
 
 
@@ -213,7 +211,7 @@ def get_next_profile(
             try:
                 start = perf_counter()
 
-                with MusicEngine(CATALOG_PATH.parent) as engine:
+                with get_music_engine() as engine:
                     print(
                         "ENGINE INIT:",
                         round(perf_counter() - start, 3),

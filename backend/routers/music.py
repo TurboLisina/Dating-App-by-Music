@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StrictInt
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
 from music_engine import MusicEngine
+from threading import Lock
 
 router = APIRouter()
 
@@ -18,6 +19,22 @@ CATALOG_PATH = (
 SEARCH_LIMIT = 20
 MAX_TXT_SIZE = 5 * 1024 * 1024
 
+_engine = None
+_engine_lock = Lock()
+
+
+@contextmanager
+def get_music_engine():
+    global _engine
+
+    with _engine_lock:
+        if _engine is None:
+            _engine = MusicEngine(
+                CATALOG_PATH.parent,
+                check_same_thread=False
+            )
+
+        yield _engine
 
 class ArtistSelection(BaseModel):
     artist_ids: list[StrictInt] = Field(min_length=1, max_length=50)
@@ -246,15 +263,17 @@ def import_music(
 
     # Ядро создаётся и закрывается в рамках одного синхронного запроса.
     try:
-        engine = MusicEngine(CATALOG_PATH.parent)
+        with get_music_engine() as engine:
+            try:
+                profile = engine.import_text(text)
+            except ValueError as exc:
+                raise HTTPException(
+                    422, "No valid music profile"
+                ) from exc
     except (OSError, ValueError, sqlite3.Error) as exc:
-        raise HTTPException(503, "Music Engine unavailable") from exc
-
-    with engine:
-        try:
-            profile = engine.import_text(text)
-        except ValueError as exc:
-            raise HTTPException(422, "No valid music profile") from exc
+        raise HTTPException(
+            503, "Music Engine unavailable"
+        ) from exc
 
     counts = {str(aid): count for aid, count in profile.counts.items()}
 

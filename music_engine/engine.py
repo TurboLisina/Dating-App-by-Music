@@ -61,7 +61,11 @@ class CompatibilityResult:
 
 
 class MusicEngine:
-    def __init__(self, data_dir='.', *, graph=None, index=None, genres=None, matrix=None):
+    def __init__(
+    self, data_dir=".", *,
+    graph=None, index=None, genres=None, matrix=None,
+    check_same_thread=True
+    ):
         root = Path(data_dir)
         paths = tuple(Path(p) if p is not None else root / n for p, n in zip(
             (graph, index, genres, matrix), ('dam_music.sqlite', 'dam_artist_distances.sqlite',
@@ -74,7 +78,12 @@ class MusicEngine:
         self._stack = ExitStack()
         self._closed = False
         try:
-            graph_db, index_db, genre_db, matrix_db = [self._stack.enter_context(closing(readonly(p))) for p in paths]
+            graph_db, index_db, genre_db, matrix_db = [
+    self._stack.enter_context(
+        closing(readonly(p, check_same_thread=check_same_thread))
+    )
+    for p in paths
+]
             nodes, _, _, _, digest = load_graph(paths[2])
             info = metadata(matrix_db)
             if info.get('graph_sha256') != digest:

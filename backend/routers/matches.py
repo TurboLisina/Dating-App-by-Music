@@ -9,8 +9,7 @@ from backend.routers.feed import (
     restore_music_profile,
     select_feed_candidate
 )
-from backend.routers.music import CATALOG_PATH
-from music_engine import MusicEngine
+from backend.routers.music import get_music_engine
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 
@@ -121,7 +120,7 @@ def get_matches(
         result = []
 
         try:
-            with MusicEngine(CATALOG_PATH.parent) as engine:
+            with get_music_engine() as engine:
                 with conn.cursor(row_factory=dict_row) as cursor:
 
                     for candidate in candidates:
@@ -181,7 +180,7 @@ def get_match_profile(
 
         # Рассчитываем музыкальную совместимость
         try:
-            with MusicEngine(CATALOG_PATH.parent) as engine:
+            with get_music_engine() as engine:
                 _, score = select_feed_candidate(
                     engine, owner, [candidate]
                 )

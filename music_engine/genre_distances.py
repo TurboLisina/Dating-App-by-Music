@@ -18,8 +18,12 @@ UNREACHABLE = 65535
 SCALE = 2
 
 
-def readonly(path):
-    return sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
+def readonly(path, *, check_same_thread=True):
+    return sqlite3.connect(
+        Path(path).resolve().as_uri() + "?mode=ro",
+        uri=True,
+        check_same_thread=check_same_thread
+    )
 
 
 def load_graph(db):
