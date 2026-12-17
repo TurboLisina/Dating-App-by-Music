@@ -4,9 +4,21 @@ from backend.database import get_connection
 
 from backend.routers.auth import router as auth_router
 
+from backend.routers.registration import router as registration_router
+
+from backend.routers.profile import router as profile_router
+
+from backend.routers.media import router as media_router
+
 app = FastAPI(title="DAM API")
 
 app.include_router(auth_router, prefix="/api/v1")
+
+app.include_router(registration_router, prefix="/api/v1")
+
+app.include_router(profile_router, prefix="/api/v1")
+
+app.include_router(media_router, prefix="/api/v1")
 
 @app.get("/health")
 def health():

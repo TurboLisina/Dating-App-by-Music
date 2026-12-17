@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 
 from backend.telegram_auth import validate_init_data
 from backend.config import get_bot_token
@@ -36,8 +36,9 @@ def get_or_create_user(telegram_id, username):
             return result
 
 
-@router.post("/auth")
-def authorize(authorization: str | None = Header(default=None)):
+def require_telegram_user(
+    authorization: str | None = Header(default=None)
+):
     if not authorization or not authorization.startswith("tma "):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
@@ -50,10 +51,13 @@ def authorize(authorization: str | None = Header(default=None)):
         )
 
     try:
-        user = validate_init_data(authorization[4:], token)
+        return validate_init_data(authorization[4:], token)
     except ValueError:
         raise HTTPException(status_code=401, detail="Invalid initData")
 
+
+@router.post("/auth")
+def authorize(user: dict = Depends(require_telegram_user)):
     user_id, status = get_or_create_user(
         user["id"],
         user.get("username") or None

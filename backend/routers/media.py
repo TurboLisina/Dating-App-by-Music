@@ -1,0 +1,290 @@
+import os
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from PIL import Image, ImageOps
+
+from backend.database import get_connection
+from backend.routers.auth import require_telegram_user
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+router = APIRouter()
+
+MAX_FILE_SIZE = 10 * 1024 * 1024
+MAX_PIXELS = 20_000_000
+MAX_PHOTOS = 6
+
+
+def get_storage_root():
+    default = Path(__file__).resolve().parents[2] / "storage" / "photos"
+    return Path(os.getenv("MEDIA_ROOT", str(default)))
+
+
+@router.post("/media", status_code=201)
+def upload_photo(
+    file: UploadFile,
+    user: dict = Depends(require_telegram_user)
+):
+    # Проверяем размер файла
+    data = file.file.read(MAX_FILE_SIZE + 1)
+
+    if len(data) > MAX_FILE_SIZE:
+        raise HTTPException(413, "File is too large")
+
+    # Проверяем и обрабатываем изображение
+    try:
+        with Image.open(BytesIO(data)) as source:
+
+            if source.format not in ("JPEG", "PNG", "WEBP"):
+                raise HTTPException(415, "Unsupported image format")
+
+            if source.width * source.height > MAX_PIXELS:
+                raise HTTPException(413, "Image is too large")
+
+            if getattr(source, "n_frames", 1) != 1:
+                raise HTTPException(415, "Animation is not supported")
+
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.thumbnail((1600, 1600))
+            image.info.clear()
+
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(415, "Invalid image")
+
+    path = None
+
+    try:
+        with get_connection() as conn:
+
+            # Проверяем пользователя и блокируем строку
+            result = conn.execute(
+                """
+                SELECT id FROM users
+                WHERE telegram_id = %s AND status = 0
+                FOR UPDATE
+                """,
+                (user["id"],)
+            ).fetchone()
+
+            if result is None:
+                raise HTTPException(403, "Upload unavailable")
+
+            user_id = result[0]
+
+            # Проверяем занятые позиции фотографий
+            rows = conn.execute(
+                """
+                SELECT position FROM user_media
+                WHERE user_id = %s
+                """,
+                (user_id,)
+            ).fetchall()
+
+            occupied = {row[0] for row in rows}
+
+            if len(occupied) >= MAX_PHOTOS:
+                raise HTTPException(409, "Maximum 6 photos")
+
+            position = next(
+                p for p in range(1, MAX_PHOTOS + 1)
+                if p not in occupied
+            )
+
+            # Формируем уникальный ключ фотографии
+            storage_key = f"{user_id}/{uuid4().hex}.webp"
+
+            path = get_storage_root() / storage_key
+            path.parent.mkdir(parents=True, exist_ok=True)
+
+            # Сохраняем обработанную фотографию
+            image.save(path, format="WEBP", quality=85)
+
+            # Записываем информацию в PostgreSQL
+            result = conn.execute(
+                """
+                INSERT INTO user_media
+                    (user_id, storage_key, position)
+                VALUES (%s, %s, %s)
+                RETURNING id
+                """,
+                (user_id, storage_key, position)
+            ).fetchone()
+
+    except Exception:
+        if path is not None:
+            path.unlink(missing_ok=True)
+        raise
+
+    return {
+        "id": result[0],
+        "position": position
+    }
+
+@router.get("/media/{media_id}")
+def get_photo(
+    media_id: int,
+    user: dict = Depends(require_telegram_user)
+):
+    with get_connection() as conn:
+        result = conn.execute(
+            """
+            SELECT user_media.storage_key
+            FROM user_media
+            JOIN users ON users.id = user_media.user_id
+            WHERE user_media.id = %s
+                AND users.telegram_id = %s
+                AND users.status IN (0, 1, 2)
+            """,
+            (media_id, user["id"])
+        ).fetchone()
+
+    if result is None:
+        raise HTTPException(404, "Photo not found")
+
+    path = get_storage_root() / result[0]
+
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        raise HTTPException(404, "Photo file not found")
+
+    return Response(
+        content=data,
+        media_type="image/webp",
+        headers={"Cache-Control": "no-store"}
+    )
+@router.delete("/media/{media_id}", status_code=204)
+def delete_photo(
+    media_id: int,
+    user: dict = Depends(require_telegram_user)
+):
+    with get_connection() as conn:
+        # Проверяем владельца анкеты
+        owner = conn.execute(
+            """
+            SELECT id FROM users
+            WHERE telegram_id = %s AND status = 0
+            FOR UPDATE
+            """,
+            (user["id"],)
+        ).fetchone()
+
+        if owner is None:
+            raise HTTPException(403, "Deletion unavailable")
+
+        user_id = owner[0]
+
+        # Удаляем запись о фотографии
+        result = conn.execute(
+            """
+            DELETE FROM user_media
+            WHERE id = %s AND user_id = %s
+            RETURNING storage_key
+            """,
+            (media_id, user_id)
+        ).fetchone()
+
+        if result is None:
+            raise HTTPException(404, "Photo not found")
+
+        # Получаем оставшиеся фотографии
+        rows = conn.execute(
+            """
+            SELECT id FROM user_media
+            WHERE user_id = %s
+            ORDER BY position
+            """,
+            (user_id,)
+        ).fetchall()
+
+        # Обновляем позиции
+        for position, row in enumerate(rows, start=1):
+            conn.execute(
+                """
+                UPDATE user_media
+                SET position = %s
+                WHERE id = %s
+                """,
+                (position, row[0])
+            )
+
+    # Удаляем сам файл с диска после фиксации транзакции
+    path = get_storage_root() / result[0]
+    path.unlink(missing_ok=True)
+
+    return Response(status_code=204)
+
+class MediaOrder(BaseModel):
+    media_ids: list[int] = Field(min_length=1, max_length=6)
+
+
+@router.put("/media/order", status_code=204)
+def update_media_order(
+    order: MediaOrder,
+    user: dict = Depends(require_telegram_user)
+):
+    with get_connection() as conn:
+
+        # Проверяем владельца анкеты
+        owner = conn.execute(
+            """
+            SELECT id FROM users
+            WHERE telegram_id = %s AND status = 0
+            FOR UPDATE
+            """,
+            (user["id"],)
+        ).fetchone()
+
+        if owner is None:
+            raise HTTPException(403, "Update unavailable")
+
+        user_id = owner[0]
+
+        # Получаем фотографии пользователя
+        rows = conn.execute(
+            """
+            SELECT id, storage_key
+            FROM user_media
+            WHERE user_id = %s
+            """,
+            (user_id,)
+        ).fetchall()
+
+        photos = dict(rows)
+
+        # Проверяем правильность переданных ID
+        if (
+            len(order.media_ids) != len(photos)
+            or set(order.media_ids) != set(photos)
+        ):
+            raise HTTPException(422, "Invalid media order")
+
+        # Удаляем старые записи
+        conn.execute(
+            "DELETE FROM user_media WHERE user_id = %s",
+            (user_id,)
+        )
+
+        # Восстанавливаем записи в новом порядке
+        for position, media_id in enumerate(
+            order.media_ids, start=1
+        ):
+            conn.execute(
+                """
+                INSERT INTO user_media
+                    (id, user_id, storage_key, position)
+                OVERRIDING SYSTEM VALUE
+                VALUES (%s, %s, %s, %s)
+                """,
+                (
+                    media_id,
+                    user_id,
+                    photos[media_id],
+                    position
+                )
+            )
+
+    return Response(status_code=204)
