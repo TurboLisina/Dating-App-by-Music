@@ -11,6 +11,7 @@ from backend.routers.music import router as music_router
 from backend.routers.profile import router as profile_router
 from backend.routers.reactions import router as reactions_router
 from backend.routers.registration import router as registration_router
+from backend.routers.telegram import router as telegram_router
 
 app = FastAPI(title="DAM API")
 
@@ -26,6 +27,7 @@ routers = (
     feed_router,
     reactions_router,
     matches_router,
+    telegram_router,
 )
 
 # Общий префикс даёт всем разделам адреса вида /api/v1/profile
