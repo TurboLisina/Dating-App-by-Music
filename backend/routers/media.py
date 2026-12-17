@@ -9,7 +9,7 @@ from PIL import Image, ImageOps
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from backend.routers.feed import get_feed_candidates
 from backend.routers.matches import get_match_candidates
 
@@ -23,6 +23,38 @@ MAX_PHOTOS = 6
 def get_storage_root():
     default = Path(__file__).resolve().parents[2] / "storage" / "photos"
     return Path(os.getenv("MEDIA_ROOT", str(default)))
+def get_media_owner(conn, user):
+    owner = conn.execute(
+        """
+        SELECT id, status,
+            EXTRACT(YEAR FROM AGE(
+                CURRENT_DATE, birth_date
+            ))::int
+        FROM users
+        WHERE telegram_id = %s
+            AND status IN (0, 1, 2)
+        FOR UPDATE
+        """,
+        (user["id"],)
+    ).fetchone()
+
+    if owner is None:
+        raise HTTPException(403, "Media update unavailable")
+
+    user_id, status, age = owner
+
+    if status in (1, 2):
+        username = user.get("username")
+
+        if (
+            age is None
+            or age < 18
+            or not isinstance(username, str)
+            or not username.strip()
+        ):
+            raise HTTPException(403, "Media update unavailable")
+
+    return user_id, status
 
 
 @router.post("/media", status_code=201)
@@ -62,19 +94,7 @@ def upload_photo(
         with get_connection() as conn:
 
             # Проверяем пользователя и блокируем строку
-            result = conn.execute(
-                """
-                SELECT id FROM users
-                WHERE telegram_id = %s AND status = 0
-                FOR UPDATE
-                """,
-                (user["id"],)
-            ).fetchone()
-
-            if result is None:
-                raise HTTPException(403, "Upload unavailable")
-
-            user_id = result[0]
+            user_id, _ = get_media_owner(conn, user)
 
             # Проверяем занятые позиции фотографий
             rows = conn.execute(
@@ -224,19 +244,7 @@ def delete_photo(
 ):
     with get_connection() as conn:
         # Проверяем владельца анкеты
-        owner = conn.execute(
-            """
-            SELECT id FROM users
-            WHERE telegram_id = %s AND status = 0
-            FOR UPDATE
-            """,
-            (user["id"],)
-        ).fetchone()
-
-        if owner is None:
-            raise HTTPException(403, "Deletion unavailable")
-
-        user_id = owner[0]
+        user_id, status = get_media_owner(conn, user)
 
         # Удаляем запись о фотографии
         result = conn.execute(
@@ -260,7 +268,13 @@ def delete_photo(
             """,
             (user_id,)
         ).fetchall()
-
+        
+        # Запрещаем удалять последнее фото опубликованной анкеты
+        if status in (1, 2) and not rows:
+            raise HTTPException(
+                409, "At least one photo required"
+            )
+        
         # Обновляем позиции
         for position, row in enumerate(rows, start=1):
             conn.execute(
@@ -279,8 +293,9 @@ def delete_photo(
     return Response(status_code=204)
 
 class MediaOrder(BaseModel):
-    media_ids: list[int] = Field(min_length=1, max_length=6)
-
+    media_ids: list[StrictInt] = Field(
+        min_length=1, max_length=6
+    )
 
 @router.put("/media/order", status_code=204)
 def update_media_order(
@@ -290,19 +305,7 @@ def update_media_order(
     with get_connection() as conn:
 
         # Проверяем владельца анкеты
-        owner = conn.execute(
-            """
-            SELECT id FROM users
-            WHERE telegram_id = %s AND status = 0
-            FOR UPDATE
-            """,
-            (user["id"],)
-        ).fetchone()
-
-        if owner is None:
-            raise HTTPException(403, "Update unavailable")
-
-        user_id = owner[0]
+        user_id, _ = get_media_owner(conn, user)
 
         # Получаем фотографии пользователя
         rows = conn.execute(
@@ -349,4 +352,3 @@ def update_media_order(
             )
 
     return Response(status_code=204)
-

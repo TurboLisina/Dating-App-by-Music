@@ -89,10 +89,7 @@ def get_registration(user: dict = Depends(require_telegram_user)):
 
     return {"status": status, "next_step": step}
 
-@router.post("/registration/complete")
-def complete_registration(
-    user: dict = Depends(require_telegram_user)
-):
+def publish_profile(user, allowed_status):
     username = user.get("username")
 
     if not username or not username.strip():
@@ -128,8 +125,8 @@ def complete_registration(
         if status == 1:
             return {"status": 1, "next_step": "feed"}
 
-        if status != 0:
-            raise HTTPException(403, "Registration unavailable")
+        if status != allowed_status:
+            raise HTTPException(403, "Publication unavailable")
 
         # Проверяем личные данные
         if (
@@ -248,3 +245,8 @@ def complete_registration(
         )
 
     return {"status": 1, "next_step": "feed"}
+@router.post("/registration/complete")
+def complete_registration(
+    user: dict = Depends(require_telegram_user)
+):
+    return publish_profile(user, 0)
