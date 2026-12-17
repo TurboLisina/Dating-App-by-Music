@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
+from psycopg.rows import dict_row
 
 router = APIRouter()
 
@@ -78,3 +79,65 @@ def update_profile(
             raise HTTPException(403, "Profile update unavailable")
 
     return {"id": result[0]}
+
+@router.get("/profile")
+def get_profile(
+    user: dict = Depends(require_telegram_user)
+):
+    with get_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cursor:
+
+            # Получаем личные данные и название города
+            cursor.execute(
+                """
+                SELECT users.id,
+                       users.status,
+                       users.telegram_username,
+                       users.name,
+                       users.birth_date,
+                       users.gender,
+                       users.city_id,
+                       cities.name AS city_name,
+                       users.description,
+                       users.favorite_tracks
+                FROM users
+                LEFT JOIN cities ON cities.id = users.city_id
+                WHERE users.telegram_id = %s
+                    AND users.status IN (0, 1, 2)
+                """,
+                (user["id"],)
+            )
+
+            profile = cursor.fetchone()
+
+            if profile is None:
+                raise HTTPException(403, "Profile unavailable")
+
+            # Получаем фотографии в установленном порядке
+            cursor.execute(
+                """
+                SELECT id, position
+                FROM user_media
+                WHERE user_id = %s
+                ORDER BY position
+                """,
+                (profile["id"],)
+            )
+
+            profile["photos"] = cursor.fetchall()
+
+    # Рассчитываем возраст, если дата рождения заполнена
+    birth = profile["birth_date"]
+    today = date.today()
+
+    profile["age"] = None
+
+    if birth is not None:
+        profile["age"] = today.year - birth.year - (
+            (today.month, today.day) < (birth.month, birth.day)
+        )
+
+    profile["description"] = profile["description"] or ""
+    profile["favorite_tracks"] = profile["favorite_tracks"] or []
+
+    return profile
