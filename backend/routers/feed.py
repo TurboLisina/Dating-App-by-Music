@@ -215,7 +215,7 @@ def get_next_profile(
                     )
             except (
                 OSError, ValueError, sqlite3.Error,
-                TypeError, ImportError
+                TypeError, ImportError, RuntimeError
             ) as exc:
                 raise HTTPException(
                     503, "Music compatibility unavailable"
