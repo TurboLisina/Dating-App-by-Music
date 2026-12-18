@@ -1,8 +1,7 @@
 """Прототип расчёта совместимости DAM по артистам и жанрам, работающий только на чтение."""
 import hashlib
 import json
-from collections import defaultdict
-
+from collections import defaultdict, OrderedDict
 from .genre_compatibility import build_profile, compare_genres, optimal_transport
 
 
@@ -63,6 +62,7 @@ class MusicModel:
         self.ids = {}
         self.tags = defaultdict(list)
         self.index = index
+        self._distance_cache = OrderedDict()
         digest = hashlib.sha256()
         for aid, name, norm in graph.execute(
                 'SELECT id,name,normalized_name FROM artists ORDER BY id'):
@@ -115,7 +115,22 @@ class MusicModel:
         if not known:
             raise ValueError('Import unavailable: no known artists with positive track counts')
         return dict(known), sum(known.values()) / total
+    def get_artist_distances(self, artist_id):
+        if artist_id in self._distance_cache:
+            self._distance_cache.move_to_end(artist_id)
+            return self._distance_cache[artist_id]
 
+        distances = dict(self.index.execute(
+            "SELECT dst, distance FROM distances WHERE src=?",
+            (artist_id,)
+        ))
+
+        self._distance_cache[artist_id] = distances
+
+        if len(self._distance_cache) > 256:
+            self._distance_cache.popitem(last=False)
+
+        return distances
     def compare(self, a, b):
         for profile in (a, b):
             if any(type(i) is not int or i not in self.names for i in profile):
@@ -126,10 +141,13 @@ class MusicModel:
         # Получаем только исходящие пути положительной длины для артистов из обоих профилей.
         # Эталонная задача линейного программирования по-прежнему перебирает все пары для расчёта границ с учётом покрытия.
         directed = {}
-        for src in pa.keys() | pb.keys():
-            directed.update({(src, dst): d for dst, d in self.index.execute(
-                'SELECT dst,distance FROM distances WHERE src=?', (src,))
-                if dst in pa or dst in pb})
+        artists = pa.keys() | pb.keys()
+
+        for src in artists:
+            distances = self.get_artist_distances(src)
+
+            for dst in distances.keys() & artists:
+                directed[src, dst] = distances[dst]
         graph = graph_transport(pa, pb, directed, self.coverage)
         ga, ca = build_profile(a, self.tags)
         gb, cb = build_profile(b, self.tags)
