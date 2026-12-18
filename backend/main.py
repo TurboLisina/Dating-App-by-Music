@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import psycopg
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 
 from backend.database import get_connection
 from backend.routers.auth import router as auth_router
@@ -53,3 +56,9 @@ def health_db():
         raise HTTPException(503, "Database unavailable") from exc
 
     return {"status": "ok"}
+
+
+# Подключаем интерфейс после API, только если Vite уже собрал его.
+web_dir = Path(__file__).resolve().parent / "web"
+if (web_dir / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=web_dir, html=True), name="frontend")
