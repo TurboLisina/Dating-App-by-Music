@@ -21,11 +21,20 @@ def telegram_webhook(
     message = update.get("message", {})
     text = message.get("text", "")
 
-    if text == "/start":
-        return {
-            "method": "sendMessage",
-            "chat_id": message["chat"]["id"],
-            "text": "Добро пожаловать в DAM — Dating App by Music!"
-        }
+    if text.split(maxsplit=1)[:1] != ["/start"]:
+        return {"ok": True}
 
-    return {"ok": True}
+    chat = message["chat"]
+    reply = {
+        "method": "sendMessage",
+        "chat_id": chat["id"],
+        "text": "Добро пожаловать в DAM — Dating App by Music!",
+    }
+
+    if chat.get("type") == "private":
+        url = os.getenv("MINI_APP_URL", "").strip()
+        if url.startswith("https://"):
+            button = {"text": "Открыть DAM", "web_app": {"url": url}}
+            reply["reply_markup"] = {"inline_keyboard": [[button]]}
+
+    return reply
