@@ -37,6 +37,7 @@ def get_music_engine():
 
         yield _engine
 
+
 class ArtistSelection(BaseModel):
     artist_ids: list[StrictInt] = Field(min_length=1, max_length=50)
 

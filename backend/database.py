@@ -3,6 +3,6 @@ import psycopg
 from backend.config import get_db_config
 
 
-# Открываем отдельное соединение с PostgreSQL фиксирует изменения при успехе и откатывает их при исключении
 def get_connection() -> psycopg.Connection:
+    # В блоке with транзакция фиксируется при успехе и откатывается при ошибке.
     return psycopg.connect(**get_db_config())

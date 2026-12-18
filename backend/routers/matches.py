@@ -1,17 +1,12 @@
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from psycopg.rows import dict_row
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-from backend.routers.feed import (
-    restore_music_profile,
-    select_feed_candidate
-)
+from backend.routers.feed import select_feed_candidate
 from backend.routers.music import get_music_engine
-
-from fastapi import APIRouter, Depends, HTTPException, Path
 
 router = APIRouter()
 
@@ -161,6 +156,8 @@ def get_matches(
             ) from exc
 
     return result
+
+
 @router.get("/matches/{candidate_id}")
 def get_match_profile(
     candidate_id: int = Path(gt=0, le=2**63 - 1),
@@ -219,6 +216,8 @@ def get_match_profile(
         "photos": photos,
         "compatibility": score
     }
+
+
 @router.get("/matches/{candidate_id}/contact")
 def get_match_contact(
     candidate_id: int = Path(gt=0, le=2**63 - 1),
@@ -248,6 +247,8 @@ def get_match_contact(
             raise HTTPException(409, "Contact unavailable")
 
     return {"telegram_username": result[0]}
+
+
 @router.delete("/matches/{candidate_id}", status_code=204)
 def delete_match(
     candidate_id: int = Path(gt=0, le=2**63 - 1),

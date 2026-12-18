@@ -15,8 +15,7 @@ class ReactionData(BaseModel):
 
 
 def _lock_users(conn, telegram_id: int, receiver_id: int):
-    #Блокирует обе анкеты в порядке ID чтобы избежать взаимной блокировки
-    
+    # Блокируем обе анкеты в порядке ID, чтобы избежать взаимной блокировки.
     return conn.execute(
         """
         SELECT id, telegram_id, status,
@@ -35,7 +34,6 @@ def _lock_users(conn, telegram_id: int, receiver_id: int):
 def _is_active_adult(row) -> bool:
     if row is None:
         return False
-
 
     _, _, status, age = row
     return status == 1 and age is not None and age >= 18
@@ -113,7 +111,7 @@ def create_reaction(
         if not _is_active_adult(receiver):
             raise HTTPException(409, "Candidate unavailable")
 
-        # Меньший ID всегда идёт первым поэтому у пары один ключ 
+        # Меньший ID всегда идёт первым поэтому у пары один ключ
         pair = (min(sender_id, receiver_id), max(sender_id, receiver_id))
 
         # Проверяем существующую взаимную симпатию

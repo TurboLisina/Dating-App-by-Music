@@ -1,5 +1,6 @@
 import sqlite3
 from math import isfinite
+
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.rows import dict_row
 
@@ -113,7 +114,8 @@ def get_feed_candidates(conn, user_id, candidate_id=None):
         )
 
         return cursor.fetchall()
-    
+
+
 def restore_music_profile(engine, music):
     return engine.profile_from_ids(
         {
@@ -161,6 +163,8 @@ def select_feed_candidate(engine, own_music, candidates):
         scored,
         key=lambda item: (item[1], -item[0]["id"])
     )
+
+
 @router.get("/feed/next")
 def get_next_profile(
     user: dict = Depends(require_telegram_user)

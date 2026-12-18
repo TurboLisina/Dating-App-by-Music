@@ -60,6 +60,8 @@ def update_filters(
             raise HTTPException(403, "Update unavailable")
 
     return filters.model_dump()
+
+
 @router.get("/filters")
 def get_filters(
     user: dict = Depends(require_telegram_user)

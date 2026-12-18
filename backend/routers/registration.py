@@ -1,10 +1,9 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-
-from datetime import date
-
 from backend.routers.music import open_catalog
 from backend.routers.media import photo_exists
 
@@ -88,6 +87,7 @@ def get_registration(user: dict = Depends(require_telegram_user)):
         step = "preview"
 
     return {"status": status, "next_step": step}
+
 
 def publish_profile(user, allowed_status):
     username = user.get("username")
@@ -245,6 +245,8 @@ def publish_profile(user, allowed_status):
         )
 
     return {"status": 1, "next_step": "feed"}
+
+
 @router.post("/registration/complete")
 def complete_registration(
     user: dict = Depends(require_telegram_user)

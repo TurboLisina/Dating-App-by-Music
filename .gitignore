@@ -1,5 +1,4 @@
 # Python
-.env
 .venv/
 __pycache__/
 .pytest_cache/
@@ -7,7 +6,13 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+/seed_dam_demo.py
+
+# Local checks and patch downloads
 check_vercel.py
+/check_load*.py
+/check_dating.py
+/dam-*.patch
 
 # IDE
 .idea/

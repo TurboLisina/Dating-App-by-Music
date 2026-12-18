@@ -59,6 +59,7 @@ class CompatibilityResult:
     catalog_version: str
     algorithm_version: str = ALGORITHM_VERSION
 
+
 def read_catalog_manifest(manifest_path, paths):
     manifest = json.loads(
         Path(manifest_path).read_text(encoding="utf-8")
@@ -102,12 +103,13 @@ def read_catalog_manifest(manifest_path, paths):
 
     return manifest
 
+
 class MusicEngine:
     def __init__(
-    self, data_dir=".", *,
-    graph=None, index=None, genres=None, matrix=None,
-    check_same_thread=True,
-    manifest_path=None
+        self, data_dir=".", *,
+        graph=None, index=None, genres=None, matrix=None,
+        check_same_thread=True,
+        manifest_path=None
     ):
         root = Path(data_dir)
         paths = tuple(Path(p) if p is not None else root / n for p, n in zip(
@@ -126,11 +128,11 @@ class MusicEngine:
         self._closed = False
         try:
             graph_db, index_db, genre_db, matrix_db = [
-    self._stack.enter_context(
-        closing(readonly(p, check_same_thread=check_same_thread))
-    )
-    for p in paths
-]
+                self._stack.enter_context(
+                    closing(readonly(p, check_same_thread=check_same_thread))
+                )
+                for p in paths
+            ]
             nodes, _, _, _, digest = load_graph(paths[2])
             info = metadata(matrix_db)
             if info.get('graph_sha256') != digest:
@@ -322,7 +324,7 @@ class MusicEngine:
             cb * coverage_b if coverage_b is not None else None,
             self.catalog_version
         )
-    
+
     def score(self, a: MusicProfile, b: MusicProfile) -> float:
         left = self._checked_profile(a)
         right = self._checked_profile(b)

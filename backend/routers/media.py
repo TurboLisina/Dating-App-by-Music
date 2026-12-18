@@ -4,12 +4,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import Response
 from PIL import Image, ImageOps
+from pydantic import BaseModel, Field, StrictInt
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-from fastapi.responses import Response
-from pydantic import BaseModel, Field, StrictInt
 from backend.routers.feed import get_feed_candidates
 from backend.routers.matches import get_match_candidates
 
@@ -23,6 +23,8 @@ MAX_PHOTOS = 6
 def get_storage_root():
     default = Path(__file__).resolve().parents[2] / "storage" / "photos"
     return Path(os.getenv("MEDIA_ROOT", str(default)))
+
+
 def save_photo(storage_key, image):
     if os.getenv("MEDIA_STORAGE") == "blob":
         from vercel.blob import sync as blob
@@ -40,6 +42,7 @@ def save_photo(storage_key, image):
         path = get_storage_root() / storage_key
         path.parent.mkdir(parents=True, exist_ok=True)
         image.save(path, format="WEBP", quality=85)
+
 
 def read_photo(storage_key):
     if os.getenv("MEDIA_STORAGE") == "blob":
@@ -64,6 +67,7 @@ def remove_photo(storage_key):
     else:
         path = get_storage_root() / storage_key
         path.unlink(missing_ok=True)
+
 
 def get_media_owner(conn, user):
     owner = conn.execute(
@@ -227,7 +231,6 @@ def get_photo(
         storage_key, owner_id = result
 
         # Если фотография чужая, проверяем право доступа
-                # Проверяем доступ к чужим фотографиям
         if viewer_id != owner_id:
             username = user.get("username")
 
@@ -279,6 +282,7 @@ def get_photo(
         headers={"Cache-Control": "no-store"}
     )
 
+
 @router.delete("/media/{media_id}", status_code=204)
 def delete_photo(
     media_id: int,
@@ -310,13 +314,13 @@ def delete_photo(
             """,
             (user_id,)
         ).fetchall()
-        
+
         # Запрещаем удалять последнее фото опубликованной анкеты
         if status in (1, 2) and not rows:
             raise HTTPException(
                 409, "At least one photo required"
             )
-        
+
         # Обновляем позиции
         for position, row in enumerate(rows, start=1):
             conn.execute(
@@ -328,15 +332,17 @@ def delete_photo(
                 (position, row[0])
             )
 
-    # Удаляем сам файл с диска после фиксации транзакции
+    # Удаляем файл из хранилища после фиксации транзакции
     remove_photo(result[0])
 
     return Response(status_code=204)
+
 
 class MediaOrder(BaseModel):
     media_ids: list[StrictInt] = Field(
         min_length=1, max_length=6
     )
+
 
 @router.put("/media/order", status_code=204)
 def update_media_order(
@@ -393,6 +399,8 @@ def update_media_order(
             )
 
     return Response(status_code=204)
+
+
 def photo_exists(storage_key):
     if os.getenv("MEDIA_STORAGE") == "blob":
         try:
