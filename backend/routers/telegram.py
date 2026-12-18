@@ -28,7 +28,7 @@ def telegram_webhook(
     reply = {
         "method": "sendMessage",
         "chat_id": chat["id"],
-        "text": "Добро пожаловать в DAM — Dating App by Music!",
+        "text": "Добро пожаловать в DAM - Dating App by Music",
     }
 
     if chat.get("type") == "private":

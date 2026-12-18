@@ -338,8 +338,12 @@ def import_exportify(
         raise HTTPException(413, "File is too large")
     try:
         counts, stats = parse_exportify(data)
-    except (ValueError, csv.Error) as exc:
+    except UnicodeDecodeError as exc:
+        raise HTTPException(422, "Invalid file encoding") from exc
+    except csv.Error as exc:
         raise HTTPException(422, "Invalid Exportify CSV") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     return playlist_result(counts, stats, user, confirm, preview_id)
 
 

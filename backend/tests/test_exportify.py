@@ -18,7 +18,7 @@ DATA = ('\ufeffTrack URI,Track Name,Artist Name(s)\r\n'
 def test_exportify_counts():
     counts, stats = parse_exportify(DATA)
     assert counts == {"Миша": 2, "Tyler, The Creator": 1}
-    assert stats == {"unique_tracks": 2, "duplicate_tracks": 1, "collaborations": 1}
+    assert stats == {"skipped_tracks": 0, "unique_tracks": 2, "duplicate_tracks": 1, "collaborations": 1}
 
 
 @pytest.mark.parametrize("data", [
@@ -60,3 +60,22 @@ def test_exportify_confirmation(monkeypatch):
         save.assert_not_called()
         assert post(**fields).json()["saved"] is True
         save.assert_called_once_with(42, {"9": 2}, 3)
+
+
+def test_broken_label_and_invalid_rows():
+    counts, stats = parse_exportify(
+        b'Track URI,Artist Name(s),Record Label\n'
+        b'spotify:track:1,"A;B",""Label" , Records"\n'
+        b'spotify:local:2,B,Records\n'
+        b'spotify:track:3,,Records\n'
+        b'spotify:track:4,C,Records\n'
+    )
+    assert counts == {"A": 1, "B": 1, "C": 1}
+    assert stats["skipped_tracks"] == 2
+
+
+def test_over_20000_rows():
+    data = "Track URI,Artist Name(s)\n" + "".join(
+        f"spotify:track:{i},A\n" for i in range(20001)
+    )
+    assert parse_exportify(data.encode())[0] == {"A": 20001}

@@ -5,6 +5,7 @@ export interface YandexResult {
   saved: boolean;
   revision?: number;
   unique_tracks: number;
+  skipped_tracks?: number;
   duplicate_tracks: number;
   collaborations: number;
   known_tracks: number;

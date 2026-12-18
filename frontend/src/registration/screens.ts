@@ -293,6 +293,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
           summary.hidden = false;
           summary.replaceChildren(
             el('h2','','Уникальных треков · '+result.unique_tracks),
+            ...(spotify ? [el('p','form-note','Пропущено строк · '+(result.skipped_tracks ?? 0))] : []),
             el('p','form-note','Повторов · '+result.duplicate_tracks+' · Совместных треков · '+result.collaborations),
             el('p','','Исполнителей в каталоге · '+Object.keys(result.artist_counts).length),
             el('p','form-note','Участий исполнителей распознано · '+result.known_tracks+' из '+result.total_tracks),
@@ -310,7 +311,12 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
               'Ответ не получен. Проверь сохранённую библиотеку перед повтором.';
             action.textContent = 'Проверить сохранённые данные';
           } else if (spotify && e instanceof ApiError && e.status === 422 && e.detail !== 'No known artists') {
-            message.textContent = 'Нужен CSV из Exportify до 20 000 строк с треками Spotify без локальных файлов.';
+            switch (e.detail) {
+              case 'Invalid file encoding': message.textContent = 'Сохрани CSV в кодировке UTF-8.'; break;
+              case 'Invalid Exportify header': message.textContent = 'Нужны столбцы Track URI и Artist Name(s).'; break;
+              case 'No valid Spotify tracks': message.textContent = 'Нет треков Spotify с исполнителями. Локальные файлы не поддерживаются.'; break;
+              default: message.textContent = 'Не удалось прочитать CSV. Экспортируй плейлист заново.';
+            }
           } else if (spotify && e instanceof ApiError && e.status === 502) {
             message.textContent = 'Сервер импорта не ответил. Попробуй позже.';
           } else message.textContent = importError(e);
