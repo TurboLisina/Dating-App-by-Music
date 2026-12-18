@@ -1,0 +1,80 @@
+import type { Route } from '../router';
+import type { AppState } from '../store';
+import type { ThemeController } from '../utils/theme';
+import { bottomNav, el, header, intro, pausedView, statusView, themePicker } from './components';
+
+export interface ScreenActions {
+  navigate: (route: Route) => void;
+  retry: () => void;
+  theme: ThemeController;
+  resume?: () => Promise<void>;
+}
+
+const titles = {
+  '/registration/music': 'Твоя музыка',
+  '/registration/personal': 'Расскажи о себе',
+  '/registration/photos': 'Твои фото',
+  '/registration/filters': 'Кого ты ищешь',
+  '/registration/preview': 'Твоя анкета',
+};
+
+export function renderScreen(
+  root: HTMLElement, state: AppState, route: Route | null,
+  actions: ScreenActions, online = true,
+) {
+  const page = el('div', 'page');
+  root.replaceChildren(page);
+  root.setAttribute('aria-busy', String(state.kind === 'loading'));
+
+  if (state.kind === 'outside-telegram' || route === '/welcome' && state.kind === 'ready') {
+    page.append(intro(state.kind === 'ready'
+      ? () => actions.navigate('/registration/music') : undefined));
+    return;
+  }
+  if (state.kind === 'loading') {
+    const loader = el('div', 'loader');
+    loader.setAttribute('role', 'status');
+    loader.setAttribute('aria-label', 'Загрузка');
+    loader.append(el('i'), el('i'), el('i'));
+    page.append(loader);
+    return;
+  }
+  if (state.kind === 'username-required' || route === '/registration/username') {
+    page.append(statusView('Имя пользователя', 'Укажи имя пользователя в Telegram и открой приложение заново.', 'profile'));
+    return;
+  }
+  if (state.kind === 'unauthorized') {
+    page.append(statusView('Сессия истекла', 'Открой приложение заново через Telegram.', 'telegram'));
+    return;
+  }
+  if (state.kind !== 'ready') {
+    page.append(online
+      ? statusView('Не удалось подключиться', 'Попробуй ещё раз через минуту.', 'warning', actions.retry)
+      : statusView('Нет подключения', 'Проверь подключение к интернету.', 'offline', actions.retry));
+    return;
+  }
+  if (!route || route === '/welcome') return;
+  if (route === '/blocked') {
+    page.append(statusView('Анкета заблокирована', 'Доступ к приложению ограничен.', 'lock'));
+    return;
+  }
+  if (route === '/profile') {
+    root.prepend(header('Профиль'));
+    page.append(themePicker(actions.theme));
+  } else if (route === '/paused') {
+    page.append(header('Знакомства'), pausedView(actions.resume));
+  } else if (route === '/feed' || route === '/matches') {
+    const feed = route === '/feed';
+    page.append(header(feed ? 'Знакомства' : 'Симпатии'), el('p', '', 'Раздел пока не подключён.'));
+  } else {
+    const steps = Object.keys(titles);
+    const progress = el('progress');
+    progress.max = steps.length;
+    progress.value = steps.indexOf(route) + 1;
+    progress.setAttribute('aria-label', 'Прогресс регистрации');
+    page.append(progress, header(titles[route]), el('p', '', 'Форма пока не подключена.'));
+  }
+  if (state.session.status === 1 || state.session.status === 2) {
+    root.append(bottomNav(route, state.session.status === 2, actions.navigate));
+  }
+}
