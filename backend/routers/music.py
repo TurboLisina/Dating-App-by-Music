@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictInt
 
 from backend import yandex_music
+from backend.exportify import parse_exportify
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
 from music_engine import MusicEngine
@@ -313,6 +315,35 @@ def import_yandex(
     except yandex_music.ServiceError as exc:
         raise HTTPException(502, str(exc)) from exc
 
+    return playlist_result(counts, stats, user, data.confirm, data.preview_id)
+
+
+@router.post("/music/import/exportify")
+def import_exportify(
+    file: UploadFile,
+    confirm: bool = Form(default=False),
+    preview_id: str | None = Form(default=None),
+    user: dict = Depends(require_telegram_user),
+):
+    if confirm and not preview_id:
+        raise HTTPException(422, "Preview required")
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(415, "CSV file required")
+    with get_connection() as conn:
+        get_music_user_id(conn, user["id"], "Import unavailable")
+
+    limit = 4 * 1024 * 1024
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, "File is too large")
+    try:
+        counts, stats = parse_exportify(data)
+    except (ValueError, csv.Error) as exc:
+        raise HTTPException(422, "Invalid Exportify CSV") from exc
+    return playlist_result(counts, stats, user, confirm, preview_id)
+
+
+def playlist_result(counts, stats, user, confirm, expected_id):
     try:
         with get_music_engine() as engine:
             try:
@@ -325,10 +356,10 @@ def import_yandex(
     # Повторная загрузка при подтверждении не должна менять просмотренный результат.
     snapshot = [user["id"], profile.artist_counts, profile.total_tracks, stats]
     preview_id = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
-    if data.confirm and data.preview_id != preview_id:
+    if confirm and expected_id != preview_id:
         raise HTTPException(409, "Playlist changed, preview again")
 
-    result = import_result(profile, user["id"], data.confirm)
+    result = import_result(profile, user["id"], confirm)
     return {**result, **stats, "preview_id": preview_id}
 
 

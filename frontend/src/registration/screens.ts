@@ -14,7 +14,7 @@ import { latestSearch } from './search';
 import { planPhotos, profilePatch } from '../profile/model';
 
 export interface RegistrationApi {
-  music: Pick<Endpoints['music'], 'get' | 'search' | 'select'> & Partial<Pick<Endpoints['music'], 'yandex'>>;
+  music: Pick<Endpoints['music'], 'get' | 'search' | 'select'> & Partial<Pick<Endpoints['music'], 'yandex' | 'exportify'>>;
   profile: Pick<Endpoints['profile'], 'get' | 'update'>;
   media: Endpoints['media'];
   filters: Endpoints['filters'];
@@ -212,7 +212,8 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         row.append(icon(symbol), label, icon('next'));
         methods.append(row);
       }
-      method('Яндекс Музыка', 'По ссылке на открытый плейлист', 'link', () => yandex(saved));
+      if (api.music.exportify) method('Spotify', 'CSV-файл из Exportify', 'notes', () => playlist(saved, true));
+      method('Яндекс Музыка', 'По ссылке на открытый плейлист', 'link', () => playlist(saved));
       method('Выбрать исполнителей', 'Вручную, от 1 до 50', 'notes', () => manual(saved));
       const note = el('p', 'privacy', 'В анкете не будет полного плейлиста');
       note.prepend(icon('lock'));
@@ -221,19 +222,29 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       const initial = initialMusicView;
       initialMusicView = undefined;
       if (initial === 'manual') manual(saved);
-      else if (initial === 'yandex') yandex(saved);
+      else if (initial === 'yandex') playlist(saved);
     }, music);
   }
 
-  function yandex(saved: MusicProfile | null) {
-    shell('Яндекс Музыка', music);
+  function playlist(saved: MusicProfile | null, spotify = false) {
+    shell(spotify ? 'Spotify' : 'Яндекс Музыка', music);
     page.classList.add('music');
-    const request = api.music.yandex;
+    const request = spotify ? api.music.exportify : api.music.yandex;
     const input = el('input');
-    input.type = 'url';
-    input.autocomplete = 'off';
-    input.maxLength = 2048;
-    input.placeholder = 'https://music.yandex.ru/…';
+    if (spotify) {
+      input.type = 'file';
+      input.accept = '.csv,text/csv';
+      const link = el('a', 'text-button', 'Открыть Exportify ↗');
+      link.href = 'https://exportify.net/';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      page.append(el('p', '', 'Войди через Spotify на Exportify и нажми Export у одного плейлиста. Вернись сюда и выбери CSV до 4 МБ. Для проверки файл отправится на сервер DAM.'), link);
+    } else {
+      input.type = 'url';
+      input.autocomplete = 'off';
+      input.maxLength = 2048;
+      input.placeholder = 'https://music.yandex.ru/…';
+    }
     input.disabled = !request;
     const summary = el('section','profile-music');
     summary.hidden = true;
@@ -241,9 +252,9 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
     let preview: YandexResult | undefined;
     let uncertain = false;
     const manualButton = button('Выбрать исполнителей вручную',()=>manual(saved),'text-button');
-    page.append(el('p','', request ? 'Скопируй прямую ссылку на открытый плейлист. Вход в Яндекс не нужен.' :
-      'В автономном демо импорт отключён. Открой приложение через Telegram.'),
-      field('Ссылка на плейлист',input),summary,manualButton);
+    if (!spotify) page.append(el('p','', request ? 'Скопируй прямую ссылку на открытый плейлист. Вход в Яндекс не нужен.' :
+      'В автономном демо импорт отключён. Открой приложение через Telegram.'));
+    page.append(field(spotify ? 'CSV из Exportify' : 'Ссылка на плейлист',input),summary,manualButton);
     function reset() {
       preview = undefined;
       summary.hidden = true;
@@ -253,8 +264,13 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
     }
     const action = done('Проверить плейлист',()=>{
       if (uncertain) { music(); return; }
-      const url = playlistLink(input.value);
-      if (!url || !request) {
+      const file = input.files?.[0];
+      const url = spotify ? null : playlistLink(input.value);
+      if (spotify && (!file || !/\.csv$/i.test(file.name) || !file.size || file.size > 4 * 1024 * 1024)) {
+        message.textContent = 'Выбери непустой CSV до 4 МБ.';
+        return;
+      }
+      if (!spotify && !url) {
         message.textContent = 'Вставь прямую ссылку вида music.yandex.ru/playlists/… или /users/…/playlists/…';
         return;
       }
@@ -263,7 +279,10 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         action.textContent = expected ? 'Сохраняем…' : 'Проверяем…';
         let confirmed = false;
         try {
-          const result = checkImport(await request(url,expected),expected);
+          const response = spotify
+            ? await api.music.exportify!(file!, expected)
+            : await api.music.yandex!(url!, expected);
+          const result = checkImport(response, expected);
           if (!active()) return;
           if (expected) {
             confirmed = true;
@@ -290,6 +309,10 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
             message.textContent = confirmed ? 'Библиотека сохранена. Обнови данные.' :
               'Ответ не получен. Проверь сохранённую библиотеку перед повтором.';
             action.textContent = 'Проверить сохранённые данные';
+          } else if (spotify && e instanceof ApiError && e.status === 422 && e.detail !== 'No known artists') {
+            message.textContent = 'Нужен CSV из Exportify до 20 000 строк с треками Spotify без локальных файлов.';
+          } else if (spotify && e instanceof ApiError && e.status === 502) {
+            message.textContent = 'Сервер импорта не ответил. Попробуй позже.';
           } else message.textContent = importError(e);
         }
       },()=>{ if (uncertain) { input.disabled=true; manualButton.disabled=true; } });

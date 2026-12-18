@@ -50,6 +50,11 @@ export function createEndpoints(api: ApiClient) {
     },
 
     music: {
+      exportify: (file: File, previewId?: string) => {
+        const form = importForm(file, !!previewId);
+        if (previewId) form.append('preview_id', previewId);
+        return api.json<YandexResult>('/music/import/exportify', { method: 'POST', form });
+      },
       yandex: (url: string, previewId?: string) => api.json<YandexResult>('/music/import/yandex', {
         method: 'POST', json: previewId === undefined ? { url } : { url, confirm: true, preview_id: previewId },
       }),
