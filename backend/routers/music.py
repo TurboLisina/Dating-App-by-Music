@@ -11,6 +11,10 @@ from backend.routers.auth import require_telegram_user
 from music_engine import MusicEngine
 from threading import Lock
 
+import cProfile
+import pstats
+from io import StringIO
+
 router = APIRouter()
 
 CATALOG_PATH = (
@@ -29,10 +33,22 @@ def get_music_engine():
 
     with _engine_lock:
         if _engine is None:
-            _engine = MusicEngine(
+            profiler = cProfile.Profile()
+
+            _engine = profiler.runcall(
+                MusicEngine,
                 CATALOG_PATH.parent,
                 check_same_thread=False
             )
+
+            output = StringIO()
+
+            pstats.Stats(
+                profiler, stream=output
+            ).sort_stats("cumulative").print_stats(30)
+
+            print("COLD START PROFILE:", flush=True)
+            print(output.getvalue(), flush=True)
 
         yield _engine
 
