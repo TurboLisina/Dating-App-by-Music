@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from math import isfinite
 from time import perf_counter
@@ -171,6 +172,7 @@ def get_next_profile(
     if not isinstance(username, str) or not username.strip():
         raise HTTPException(403, "Telegram username required")
 
+    started = perf_counter()
     with get_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cursor:
 
@@ -210,26 +212,16 @@ def get_next_profile(
 
             # Рассчитываем совместимость
             try:
-                start = perf_counter()
-
-                with get_music_engine() as engine:
-                    print(
-                        "ENGINE INIT:",
-                        round(perf_counter() - start, 3),
-                        flush=True
-                    )
-
-                    start = perf_counter()
-
+                timings = {
+                    "candidates": len(candidates),
+                    "prep_ms": round((perf_counter() - started) * 1000, 2)
+                }
+                with get_music_engine(timings=timings) as engine:
+                    scoring = perf_counter()
                     candidate, score = select_feed_candidate(
                         engine, own_music, candidates
                     )
-
-                    print(
-                        "COMPATIBILITY:",
-                        round(perf_counter() - start, 3),
-                        flush=True
-                    )
+                    scored = perf_counter()
             except (
                 OSError, ValueError, sqlite3.Error,
                 TypeError, ImportError
@@ -250,6 +242,14 @@ def get_next_profile(
             )
 
             photos = cursor.fetchall()
+
+    finished = perf_counter()
+    timings.update(
+        score_ms=round((scored - scoring) * 1000, 2),
+        finish_ms=round((finished - scored) * 1000, 2),
+        total_ms=round((finished - started) * 1000, 2)
+    )
+    print("FEED_TIMING " + json.dumps(timings), flush=True)
 
     # Формируем публичную карточку
     return {
