@@ -8,10 +8,6 @@ from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
 from backend.routers.music import get_music_engine
 
-import cProfile
-import pstats
-from io import StringIO
-
 router = APIRouter()
 
 
@@ -225,27 +221,15 @@ def get_next_profile(
 
                     start = perf_counter()
 
-                    profiler = cProfile.Profile()
-
-                    candidate, score = profiler.runcall(
-                        select_feed_candidate,
+                    candidate, score = select_feed_candidate(
                         engine, own_music, candidates
                     )
-
-                    output = StringIO()
-
-                    pstats.Stats(
-                        profiler, stream=output
-                    ).sort_stats("cumulative").print_stats(15)
-
-                    print(output.getvalue(), flush=True)
 
                     print(
                         "COMPATIBILITY:",
                         round(perf_counter() - start, 3),
                         flush=True
                     )
-
             except (
                 OSError, ValueError, sqlite3.Error,
                 TypeError, ImportError
