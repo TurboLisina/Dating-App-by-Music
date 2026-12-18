@@ -29,7 +29,14 @@ export type Route =
   | ReviewRoute
   | '/welcome'
   | '/matches'
+  | `/matches/${number}`
   | '/profile';
+
+export function matchId(path: string): number | null {
+  if (!/^\/matches\/[1-9]\d*$/.test(path)) return null;
+  const id = Number(path.slice('/matches/'.length));
+  return Number.isSafeInteger(id) ? id : null;
+}
 
 const draftRoutes: readonly Route[] = [
   '/registration/music',
@@ -51,9 +58,9 @@ export function resolveRoute(session: Session, path: string): Route {
   }
 
   if (session.status === 1 || session.status === 2) {
-    if (path === '/matches' || path === '/profile') {
-      return path;
-    }
+    if (path === '/matches' || path === '/profile') return path;
+    const id = matchId(path);
+    if (id !== null) return `/matches/${id}`;
 
     return session.status === 1 ? '/feed' : '/paused';
   }
@@ -105,11 +112,14 @@ export function createRouter(
   store: AppStore,
   render: (state: AppState, route: Route | null) => void,
   navigation: Navigation = browserNavigation(),
+  allowHistory: () => boolean = () => true,
 ) {
+  let renderedRoute: Route | null = null;
   function sync() {
     const state = store.get();
 
     if (state.kind !== 'ready') {
+      renderedRoute = null;
       render(state, null);
       return;
     }
@@ -121,6 +131,7 @@ export function createRouter(
       navigation.replace(route);
     }
 
+    renderedRoute = route;
     render(state, route);
   }
 
@@ -145,7 +156,14 @@ export function createRouter(
   }
 
   const unsubscribe = store.subscribe(sync);
-  const unlisten = navigation.listen(sync);
+  const unlisten = navigation.listen(() => {
+    if (renderedRoute && navigation.getPath() !== renderedRoute && !allowHistory()) {
+      // Не уничтожаем текущий экран и локальный ввод при отмене Back.
+      navigation.push(renderedRoute);
+      return;
+    }
+    sync();
+  });
 
   sync();
 

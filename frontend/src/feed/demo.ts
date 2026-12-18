@@ -1,6 +1,7 @@
 import { ApiError } from '../api/client';
 import type { Candidate } from '../types/api';
 import type { FeedApi } from './model';
+import type { Endpoints } from '../api/endpoints';
 
 // Только dev-предпросмотр: синтетические взрослые анкеты и нейтральные изображения.
 const candidates: Candidate[] = [
@@ -8,9 +9,15 @@ const candidates: Candidate[] = [
   { id: 102, name: 'Миша', age: 23, city_id: 1, city_name: 'Пермь', description: 'Собираю пластинки. Всегда ищу новую музыку и интересные места.', favorite_tracks: [], photos: [{ id: 1021, position: 1 }], compatibility: 73.2 },
   { id: 103, name: 'Лера', age: 21, city_id: 1, city_name: 'Пермь', description: 'Люблю кино, музыку и долгие прогулки.', favorite_tracks: [], photos: [{ id: 1031, position: 1 }], compatibility: 64.7 },
 ];
+const sampleMatches = [
+  {...candidates[1],id:201,name:'Саша',photos:[{id:2011,position:1}]},
+  {...candidates[2],id:202,name:'Вика',photos:[{id:2021,position:1}]},
+];
 export function createDemoFeed() {
   let queue = [...candidates];
   let fail = false;
+  let matches: Candidate[] = [...sampleMatches];
+  let disliked: Candidate[] = [];
   const api: FeedApi = {
     feed: { next: async () => {
       if (fail) { fail = false; throw new ApiError(503, null); }
@@ -21,7 +28,10 @@ export function createDemoFeed() {
       if (!current || current.id !== id) throw new ApiError(409, null);
       queue.shift();
       if (type === 3) queue.push(current);
-      return { matched: id === 102 && type === 1 };
+      if (type === 2) disliked.push(current);
+      const matched = id === 102 && type === 1;
+      if (matched && !matches.some(c => c.id === id)) matches.unshift(current);
+      return { matched };
     } },
     media: { get: async id => {
       const canvas = document.createElement('canvas');
@@ -42,9 +52,27 @@ export function createDemoFeed() {
   };
   return {
     api,
+    matchesApi: {
+      list: async () => matches.map(c=>({id:c.id,name:c.name,age:c.age,city_id:c.city_id,
+        city_name:c.city_name,compatibility:c.compatibility,photo:c.photos[0]??null})),
+      get: async id => { const match=matches.find(c=>c.id===id); if(!match) throw new ApiError(404,null); return structuredClone(match); },
+      contact: async id => { if(!matches.some(c=>c.id===id)) throw new ApiError(404,null); return {telegram_username:'demo_user'}; },
+      remove: async id => { if(!matches.some(c=>c.id===id)) throw new ApiError(404,null); matches=matches.filter(c=>c.id!==id); },
+    } satisfies Endpoints['matches'],
+    reactionsApi: {
+      ...api.reactions,
+      resetDislikes: async () => { queue.push(...disliked.filter(c=>!queue.some(q=>q.id===c.id))); disliked=[]; },
+      resetPostponed: async () => {},
+    } satisfies Endpoints['reactions'],
+    resetMatches(mode: 'normal'|'empty'|'long' = 'normal') {
+      matches=mode==='empty'?[]:mode==='long'?Array.from({length:24},(_,i)=>({
+        ...candidates[i%3], id: 200+i, photos:[{id:2000+i,position:1}],
+      })):[...sampleMatches];
+    },
     reset(mode: 'normal' | 'empty' | 'error' = 'normal') {
       queue = mode === 'empty' ? [] : [...candidates];
       fail = mode === 'error';
+      disliked = [];
     },
   };
 }

@@ -106,7 +106,7 @@ export function bottomNav(current: Route, paused: boolean, go: (path: Route) => 
   for (const [label, name, path] of tabs) {
     const tab = button(label, () => { if (path !== current) go(path); }, 'tab');
     tab.prepend(icon(name));
-    if (path === current) tab.setAttribute('aria-current', 'page');
+    if (path === current || path === '/matches' && current.startsWith('/matches/')) tab.setAttribute('aria-current', 'page');
     nav.append(tab);
   }
   return nav;

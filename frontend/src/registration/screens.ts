@@ -17,7 +17,7 @@ export interface RegistrationApi {
   media: Endpoints['media'];
   filters: Endpoints['filters'];
   cities: Endpoints['cities'];
-  registration: Pick<Endpoints['registration'], 'complete'>;
+  registration: Pick<Endpoints['registration'], 'complete' | 'get'>;
 }
 export interface RegistrationActions {
   api: RegistrationApi;
@@ -25,6 +25,7 @@ export interface RegistrationActions {
   advance: (route: Route, signal: AbortSignal) => Promise<void>;
   accessChanged: (status: 401 | 403) => void;
   retry: () => void;
+  setHistoryGuard?: (guard: () => boolean) => void;
   // Передаётся только автономным предпросмотром.
   demoArtists?: NamedItem[];
   demoMusicView?: 'manual' | 'yandex';
@@ -52,6 +53,12 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
   let busy = false;
   let initialMusicView = actions.demoMusicView;
   let changed = () => false;
+
+  actions.setHistoryGuard?.(() => !busy && (!changed() || window.confirm('Выйти без сохранения изменений?')));
+  const beforeUnload = (event: BeforeUnloadEvent) => {
+    if (busy || changed()) { event.preventDefault(); event.returnValue = ''; }
+  };
+  window.addEventListener('beforeunload',beforeUnload,{signal:lifetime.signal});
 
   function leave(target: Route) {
     if (!changed()) { actions.navigate(target); return; }
@@ -278,7 +285,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       }, renderList);
     });
 
-    function renderList() {
+    function updateSelection() {
       if (!active()) return;
       count.textContent = selected.size + ' / ' + MAX_ARTISTS;
       Array.from(bars.children).forEach((bar, i) => bar.classList.toggle('lit', i < selected.size));
@@ -286,11 +293,26 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       if (!selected.size) only = false;
       filter.disabled = busy || !selected.size;
       filter.textContent = only ? 'Показать всех' : 'Показать выбранных';
+    }
+
+    function updateRow(row: HTMLButtonElement, artist: NamedItem, mark: HTMLElement) {
+      const pressed = selected.has(artist.id);
+      if (row.getAttribute('aria-pressed') !== String(pressed)) {
+        row.setAttribute('aria-pressed', String(pressed));
+        mark.replaceChildren(icon(pressed ? 'check' : 'add'));
+      }
+      row.disabled = busy;
+    }
+
+    function renderList() {
+      if (!active()) return;
+      updateSelection();
       const previous = list.scrollTop;
       list.replaceChildren();
       const items = only ? [...selected.values()] : results;
       const visible = new Map(items.map(item => [item.id, item]));
       for (const artist of visible.values()) {
+        const mark = el('span', 'artist-mark');
         const row = button(artist.name, () => {
           if (busy) return;
           if (!toggleArtist(selected, artist)) {
@@ -298,17 +320,27 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
             return;
           }
           message.textContent = '';
-          renderList();
-          const next = Array.from(list.querySelectorAll('button')).find(b => b.value === String(artist.id));
-          (next ?? list.querySelector('button') ?? input).focus({ preventScroll: true });
+          if (only) {
+            // В выбранных удаляем только текущую строку; остальные не перерисовываем.
+            const next = row.nextElementSibling ?? row.previousElementSibling;
+            if (selected.size === 0) {
+              renderList();
+              input.focus({ preventScroll: true });
+            } else {
+              row.remove();
+              updateSelection();
+              if (next instanceof HTMLButtonElement) next.focus({ preventScroll: true });
+            }
+          } else {
+            // При обычном выборе сохраняем DOM, фокус и прокрутку списка.
+            updateSelection();
+            updateRow(row, artist, mark);
+          }
         }, 'artist');
         row.value = String(artist.id);
-        row.setAttribute('aria-pressed', String(selected.has(artist.id)));
         row.prepend(artistAvatar(artist.name));
-        const mark = el('span', 'artist-mark');
-        mark.append(icon(selected.has(artist.id) ? 'check' : 'add'));
         row.append(mark);
-        row.disabled = busy;
+        updateRow(row, artist, mark);
         list.append(row);
       }
       if (!only && !items.length) list.append(el('p', 'list-note', listNote || 'Введи начало имени исполнителя.'));
@@ -425,7 +457,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       page.append(form);
       changed = () => name.value.trim() !== (profile.name ?? '') ||
         date.value !== (profile.birth_date ?? '') || gender.get() !== profile.gender ||
-        city.get()?.id !== profile.city_id;
+        (city.get()?.id ?? null) !== profile.city_id;
       done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
         const data = personalData(name.value, date.value, gender.get(), city.get());
         if (data.error !== undefined) { message.textContent = data.error; return; }
@@ -641,7 +673,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       page.append(form);
       changed = () => gender.get() !== saved.preferred_gender ||
         Number(min.value) !== saved.min_age || Number(max.value) !== saved.max_age ||
-        city.get()?.id !== saved.preferred_city_id;
+        (city.get()?.id ?? null) !== saved.preferred_city_id;
       done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
         const data = filterData(gender.get(), min.value, max.value, city.get());
         if (data.error !== undefined) { message.textContent = data.error; return; }
@@ -682,7 +714,17 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       const check = button('Проверить сохранённые данные', actions.retry, 'text-button');
       check.hidden = true;
       const publish = done('Опубликовать анкету', () => void run(async () => {
-        await api.registration.complete();
+        try { await api.registration.complete(); }
+        catch (error) {
+          if (error instanceof ApiError && error.status === 409) {
+            const state = await api.registration.get();
+            if (state.next_step !== 'preview') {
+              await advance('/registration/preview');
+              return;
+            }
+          }
+          throw error;
+        }
         await advance('/feed');
       }, () => { check.hidden = !message.textContent; }));
       if (!profile.name || profile.age === null || profile.age < 18 || !sorted.length || !artists.length ||

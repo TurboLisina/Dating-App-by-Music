@@ -1,7 +1,8 @@
-import { isReviewRoute, type Route } from '../router';
+import { isReviewRoute, matchId, type Route } from '../router';
 import type { AppState } from '../store';
 import type { ThemeController } from '../utils/theme';
 import { mountFeed, type FeedActions } from '../feed/screen';
+import { mountMatches, type MatchesActions } from '../matches/screen';
 import { mountRegistration, type RegistrationActions } from '../registration/screens';
 import { bottomNav, el, header, intro, pausedView, statusView, themePicker } from './components';
 
@@ -12,6 +13,7 @@ export interface ScreenActions {
   resume?: () => Promise<void>;
   registration?: RegistrationActions;
   feed?: FeedActions;
+  matches?: MatchesActions;
 }
 
 const titles = {
@@ -71,14 +73,18 @@ export function renderScreen(
     const dispose = mountFeed(root, page, actions.feed);
     root.append(bottomNav(route, false, actions.navigate));
     return dispose;
-  } else if (route === '/feed' || route === '/matches') {
+  } else if ((route === '/matches' || matchId(route) !== null) && actions.matches) {
+    const dispose = mountMatches(root,page,actions.matches,state.session.status === 2,matchId(route));
+    root.append(bottomNav(route,state.session.status === 2,actions.navigate));
+    return dispose;
+  } else if (route === '/feed' || route === '/matches' || matchId(route) !== null) {
     const feed = route === '/feed';
     page.append(header(feed ? 'Знакомства' : 'Симпатии'), el('p', '', 'Раздел пока не подключён.'));
   } else {
     if (actions.registration) {
-      return mountRegistration(root, page, route, actions.registration);
+      return mountRegistration(root, page, route as Parameters<typeof mountRegistration>[2], actions.registration);
     }
-    page.append(header(isReviewRoute(route) ? 'Редактирование анкеты' : titles[route]), el('p', '', 'Не удалось открыть регистрацию.'));
+    page.append(header(isReviewRoute(route) ? 'Редактирование анкеты' : titles[route as keyof typeof titles]), el('p', '', 'Не удалось открыть регистрацию.'));
   }
   if (state.session.status === 1 || state.session.status === 2) {
     root.append(bottomNav(route, state.session.status === 2, actions.navigate));

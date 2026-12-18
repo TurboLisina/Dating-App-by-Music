@@ -34,9 +34,12 @@ if (!app) {
 const api = createEndpoints(createApiClient(() => initData));
 const store = createStore();
 
+const matchMemory = { scrollTop: 0 };
+let allowHistory = () => true;
 let disposeScreen: (() => void) | void;
 const router = createRouter(store, (state, route) => {
   disposeScreen?.();
+  allowHistory = () => true;
   disposeScreen = renderScreen(app, state, route, {
     navigate: path => router.navigate(path),
     retry: () => void launch(),
@@ -49,7 +52,16 @@ const router = createRouter(store, (state, route) => {
         else store.set({ kind: 'unavailable' });
       },
     },
+    matches: {
+      api, memory: matchMemory, navigate: path => router.navigate(path),
+      accessChanged: status => store.set({kind: status === 401 ? 'unauthorized' : 'unavailable'}),
+      openContact: url => {
+        if (!telegram?.openTelegramLink) throw new Error('Telegram unavailable');
+        telegram.openTelegramLink(url);
+      },
+    },
     registration: {
+      setHistoryGuard: guard => { allowHistory = guard; },
       api,
       advance: advanceRegistration,
       navigate: path => router.navigate(path),
@@ -60,7 +72,7 @@ const router = createRouter(store, (state, route) => {
       },
     },
   }, navigator.onLine);
-});
+}, undefined, () => allowHistory());
 
 async function advanceRegistration(next: Route, signal: AbortSignal) {
   const registration = validateRegistration(await api.registration.get());

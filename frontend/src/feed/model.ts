@@ -9,7 +9,7 @@ export interface FeedApi {
 }
 
 export type FeedState =
-  | { kind: 'loading' | 'empty' }
+  | { kind: 'loading' | 'empty' | 'deferred' }
   | { kind: 'card'; candidate: Candidate; sending: boolean }
   | { kind: 'matched'; name: string }
   | { kind: 'error'; error: unknown; uncertain: boolean };
@@ -61,7 +61,7 @@ export function createFeedController(
     }
     set({ kind: 'error', error, uncertain });
   }
-  async function load() {
+  async function load(deferredId?: number) {
     if (!alive || sending) return;
     request?.abort();
     const current = new AbortController();
@@ -69,7 +69,8 @@ export function createFeedController(
     set({ kind: 'loading' });
     try {
       const candidate = validateCandidate(await api.feed.next(current.signal));
-      if (!current.signal.aborted && alive) set(candidate
+      if (!current.signal.aborted && alive) set(candidate && candidate.id === deferredId
+        ? { kind: 'deferred' } : candidate
         ? { kind: 'card', candidate, sending: false } : { kind: 'empty' });
     } catch (error) {
       if (!current.signal.aborted) handle(error, false);
@@ -87,7 +88,7 @@ export function createFeedController(
         throw new ApiProtocolError();
       sending = false;
       if (result.matched) set({ kind: 'matched', name: candidate.name });
-      else await load();
+      else await load(type === 3 ? candidate.id : undefined);
     } catch (error) {
       sending = false;
       if (!alive) return;

@@ -7,7 +7,7 @@ function session(status: UserStatus, next_step: RegistrationStep) {
   return { userId: 42, status, next_step };
 }
 
-function setup(initialPath = '/') {
+function setup(initialPath = '/', allowHistory = () => true) {
   const store = createStore();
   let path = initialPath;
   let onPopState = () => {};
@@ -23,7 +23,7 @@ function setup(initialPath = '/') {
   };
 
   const render = vi.fn();
-  const router = createRouter(store, render, navigation);
+  const router = createRouter(store, render, navigation, allowHistory);
 
   return {
     store,
@@ -162,4 +162,25 @@ describe('Редактирование заполненного черновик
     expect(render).toHaveBeenCalledTimes(1);
     expect(render).toHaveBeenLastCalledWith({ kind: 'ready', session: session(0, 'preview') }, '/registration/preview');
   });
+});
+
+it('разрешает детали симпатии только активным и приостановленным',()=>{
+  expect(resolveRoute(session(1,'feed'),'/matches/12')).toBe('/matches/12');
+  expect(resolveRoute(session(2,'paused'),'/matches/12')).toBe('/matches/12');
+  expect(resolveRoute(session(0,'preview'),'/matches/12')).toBe('/registration/preview');
+  expect(resolveRoute(session(3,'blocked'),'/matches/12')).toBe('/blocked');
+  expect(resolveRoute(session(1,'feed'),'/matches/0')).toBe('/feed');
+  expect(resolveRoute(session(1,'feed'),'/matches/9007199254740992')).toBe('/feed');
+});
+it('оставляет экран и ввод на месте при отменённом Back',()=>{
+  const allowHistory=vi.fn(()=>false);
+  const {store,render,navigation,pop}=setup('/registration/review/personal',allowHistory);
+  store.set({kind:'ready',session:session(0,'preview')});
+  render.mockClear();
+  pop('/registration/preview');
+  expect(navigation.getPath()).toBe('/registration/review/personal');
+  expect(render).not.toHaveBeenCalled();
+  allowHistory.mockReturnValue(true);
+  pop('/registration/preview');
+  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({kind:'ready'}),'/registration/preview');
 });

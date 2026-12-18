@@ -77,6 +77,9 @@ export function createDemoRegistration() {
       save: async (data: Filters) => { filters = { ...data }; return data; },
     },
     registration: {
+      get: async () => ({status: profile.status, next_step: profile.status===1?'feed':!music?'music':
+        !profile.name || !profile.birth_date || !profile.gender || !profile.city_id?'personal':
+        !profile.photos.length?'photos':Object.values(filters).some(v=>v===null)?'filters':'preview'}),
       complete: async () => {
         if (!music || !profile.name || !profile.birth_date || !profile.gender || !profile.city_id ||
             !profile.photos.length || Object.values(filters).some(v => v === null)) {

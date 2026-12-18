@@ -1,8 +1,8 @@
 import type { Route } from '../router';
 import type { Candidate, ReactionType } from '../types/api';
 import { button, el, icon, statusView } from '../ui/components';
-import { photoGallery } from '../ui/gallery';
-import { createFeedController, displayedScore, type FeedApi, type FeedState } from './model';
+import { personCard } from '../ui/person-card';
+import { createFeedController, type FeedApi, type FeedState } from './model';
 
 export interface FeedActions {
   api: FeedApi;
@@ -32,16 +32,6 @@ export function mountFeed(root: HTMLElement, page: HTMLElement, actions: FeedAct
     page.replaceChildren();
     page.scrollTop = 0;
   }
-  function score(candidate: Candidate) {
-    const ring = el('div', 'feed-score');
-    ring.style.setProperty('--score', String(candidate.compatibility) + '%');
-    const value = el('strong', '', displayedScore(candidate.compatibility) + '%');
-    ring.setAttribute('role', 'img');
-    ring.setAttribute('aria-label', 'Музыкальная совместимость ' + displayedScore(candidate.compatibility) + '%');
-    ring.append(value);
-    return ring;
-  }
-
   function showCard(candidate: Candidate, sending: boolean) {
     if (currentCard === candidate) {
       reactionButtons.forEach(b => { b.disabled = sending; });
@@ -50,18 +40,9 @@ export function mountFeed(root: HTMLElement, page: HTMLElement, actions: FeedAct
     }
     clear();
     currentCard = candidate;
-    const article = el('article', 'feed-card');
-    const gallery = photoGallery(candidate.photos, actions.api.media.get, actions.accessChanged);
-    gallery.root.classList.add('feed-photo');
-    disposeGallery = gallery.dispose;
-    const details = el('div', 'feed-identity');
-    const name = el('div', 'feed-person');
-    name.append(el('h1', '', candidate.name + ', ' + candidate.age), el('p', '', candidate.city_name));
-    details.append(name, score(candidate));
-    article.append(gallery.root);
-    article.append(details);
-    if (candidate.description.trim()) article.append(el('p', 'feed-description', candidate.description));
-    page.append(article);
+    const card = personCard(candidate, actions.api.media.get, actions.accessChanged);
+    disposeGallery = card.dispose;
+    page.append(card.root);
     footer.hidden = false;
     const reactions: [ReactionType, string, 'dislike' | 'later' | 'heart', string][] = [
       [2, 'Дизлайк', 'dislike', 'dislike'],
@@ -91,6 +72,11 @@ export function mountFeed(root: HTMLElement, page: HTMLElement, actions: FeedAct
       const empty = statusView('Пока все анкеты просмотрены', 'Новые знакомства появятся, когда найдутся подходящие анкеты.', 'search');
       empty.append(button('Обновить ленту', () => void controller.load(), 'secondary'));
       page.append(empty);
+    } else if (state.kind === 'deferred') {
+      const deferred = statusView('Анкета отложена', 'Других подходящих анкет пока нет. Можно вернуться позже или продолжить просмотр.', 'later');
+      deferred.append(button('Продолжить просмотр', () => void controller.load()),
+        button('Симпатии', () => actions.navigate('/matches'), 'secondary'));
+      page.append(deferred);
     } else if (state.kind === 'matched') {
       const matched = statusView('Взаимная симпатия!', 'Вы понравились друг другу. Новое совпадение появится в симпатиях.', 'heart');
       matched.append(button('Продолжить знакомства', () => void controller.load()),

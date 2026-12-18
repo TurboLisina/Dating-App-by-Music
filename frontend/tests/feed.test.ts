@@ -122,3 +122,21 @@ describe('Серверная лента', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 });
+
+it('не показывает немедленно ту же отложенную анкету, но позволяет явно продолжить',async()=>{
+  const {controller,render,send}=setup();
+  await controller.load();
+  await controller.react(3);
+  expect(render).toHaveBeenLastCalledWith({kind:'deferred'});
+  await controller.react(3);
+  expect(send).toHaveBeenCalledTimes(1);
+  await controller.load();
+  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({kind:'card'}));
+});
+it('не блокирует следующую отличающуюся анкету после откладывания',async()=>{
+  const {controller,next,render}=setup();
+  await controller.load();
+  next.mockResolvedValueOnce({...card,id:72});
+  await controller.react(3);
+  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({kind:'card',candidate:expect.objectContaining({id:72})}));
+});

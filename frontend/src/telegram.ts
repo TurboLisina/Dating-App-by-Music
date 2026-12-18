@@ -3,6 +3,7 @@ interface TelegramWebApp {
   readonly colorScheme: 'light' | 'dark';
   ready(): void;
   expand(): void;
+  openTelegramLink?(url: string): void;
 }
 
 export function getTelegramWebApp(): TelegramWebApp | undefined {
