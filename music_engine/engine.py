@@ -324,4 +324,6 @@ class MusicEngine:
         )
     
     def score(self, a: MusicProfile, b: MusicProfile) -> float:
-        return self.compare(a,b).compatibility
+        left = self._checked_profile(a)
+        right = self._checked_profile(b)
+        return self._model.score(left, right)

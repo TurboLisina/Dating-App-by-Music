@@ -29,13 +29,15 @@ def graph_transport(a, b, directed, coverage):
     return lo, max(lo, hi), unknown, len(pairs)
 
 
+def _blend(artist_score, genre):
+    return artist_score if genre is None else (artist_score + genre) / 2
+
+
 def combine(graph, genre):
     if graph is None:
         return None
     lo, hi = graph[:2]
-    if genre is None:
-        return lo, hi
-    return (lo + genre) / 2, (hi + genre) / 2
+    return _blend(lo, genre), _blend(hi, genre)
 
 
 def ranking_score(graph, genre):
@@ -179,7 +181,8 @@ class MusicModel:
             self._distance_cache.popitem(last=False)
 
         return distances
-    def compare(self, a, b):
+
+    def _comparison_inputs(self, a, b):
         for profile in (a, b):
             if any(type(i) is not int or i not in self.names for i in profile):
                 raise ValueError("Unknown or invalid artist ID")
@@ -196,14 +199,23 @@ class MusicModel:
 
             for dst in distances.keys() & artists:
                 directed[src, dst] = distances[dst]
-        graph = graph_transport(pa, pb, directed, self.coverage)
+
         ga, ca = build_profile(a, self.tags)
         gb, cb = build_profile(b, self.tags)
         genre = compare_genres(self.matrix, ga, gb)
-        return graph, genre, combine(graph, genre), ca, cb
+        return pa, pb, directed, genre, ca, cb
 
+    def compare(self, a, b):
+        pa, pb, directed, genre, ca, cb = self._comparison_inputs(a, b)
+        graph = graph_transport(pa, pb, directed, self.coverage)
+        return graph, genre, combine(graph, genre), ca, cb
 
     def score(self, a, b):
         """Возвращает единую утверждённую процентную оценку для профилей с известными артистами и количеством их треков."""
-        graph, genre, _, _, _ = self.compare(a, b)
-        return ranking_score(graph, genre)
+        pa, pb, directed, genre, _, _ = self._comparison_inputs(a, b)
+        # Для ранжирования нужна только нижняя граница сходства артистов.
+        lo = optimal_transport(
+            pa, pb,
+            lambda i, j: artist_bounds(i, j, directed, self.coverage)[0]
+        )
+        return _blend(lo, genre)
