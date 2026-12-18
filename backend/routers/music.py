@@ -11,10 +11,6 @@ from backend.routers.auth import require_telegram_user
 from music_engine import MusicEngine
 from threading import Lock
 
-import cProfile
-import pstats
-from io import StringIO
-
 router = APIRouter()
 
 CATALOG_PATH = (
@@ -33,22 +29,10 @@ def get_music_engine():
 
     with _engine_lock:
         if _engine is None:
-            profiler = cProfile.Profile()
-
-            _engine = profiler.runcall(
-                MusicEngine,
+            _engine = MusicEngine(
                 CATALOG_PATH.parent,
                 check_same_thread=False
             )
-
-            output = StringIO()
-
-            pstats.Stats(
-                profiler, stream=output
-            ).sort_stats("cumulative").print_stats(30)
-
-            print("COLD START PROFILE:", flush=True)
-            print(output.getvalue(), flush=True)
 
         yield _engine
 
@@ -268,7 +252,7 @@ def import_music(
     if len(data) > MAX_TXT_SIZE:
         raise HTTPException(413, "File is too large")
 
-    # UTF-8-sig поддерживает обычный UTF-8 и файлы с BOM.
+    # UTF-8-sig поддерживает обычный UTF-8 и файлы с BOM
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -277,7 +261,7 @@ def import_music(
     if not text.strip():
         raise HTTPException(422, "Empty file")
 
-    # Ядро создаётся и закрывается в рамках одного синхронного запроса.
+    # Используем общий экземпляр музыкального движка
     try:
         with get_music_engine() as engine:
             try:

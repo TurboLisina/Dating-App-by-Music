@@ -111,7 +111,23 @@ class MusicEngine:
                             (index_db,'SELECT src,missing_expanded FROM bfs_coverage ORDER BY src'),
                             (matrix_db,'SELECT distances FROM distance_rows ORDER BY idx')):
                 for row in db.execute(sql):
-                    release.update(row[0] if isinstance(row[0],bytes) else (json.dumps(row)+'\n').encode())
+                    if isinstance(row[0], bytes):
+                        release.update(row[0])
+
+                    elif len(row) == 3 and type(row[0]) is type(row[1]) is type(row[2]) is int:
+                        release.update(
+                            f"[{row[0]}, {row[1]}, {row[2]}]\n".encode()
+                        )
+
+                    elif len(row) == 2 and type(row[0]) is type(row[1]) is int:
+                        release.update(
+                            f"[{row[0]}, {row[1]}]\n".encode()
+                        )
+
+                    else:
+                        release.update(
+                            (json.dumps(row) + "\n").encode()
+                        )
             self.catalog_version = release.hexdigest()
         except BaseException:
             self.close()
