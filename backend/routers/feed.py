@@ -6,8 +6,7 @@ from psycopg.rows import dict_row
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-from backend.routers.music import CATALOG_PATH
-from music_engine import MusicEngine
+from backend.routers.music import get_music_engine
 
 router = APIRouter()
 
@@ -115,7 +114,8 @@ def get_feed_candidates(conn, user_id, candidate_id=None):
         )
 
         return cursor.fetchall()
-    
+
+
 def restore_music_profile(engine, music):
     return engine.profile_from_ids(
         {
@@ -163,6 +163,8 @@ def select_feed_candidate(engine, own_music, candidates):
         scored,
         key=lambda item: (item[1], -item[0]["id"])
     )
+
+
 @router.get("/feed/next")
 def get_next_profile(
     user: dict = Depends(require_telegram_user)
@@ -211,14 +213,13 @@ def get_next_profile(
 
             # Рассчитываем совместимость
             try:
-                with MusicEngine(CATALOG_PATH.parent) as engine:
+                with get_music_engine() as engine:
                     candidate, score = select_feed_candidate(
                         engine, own_music, candidates
                     )
-
             except (
                 OSError, ValueError, sqlite3.Error,
-                TypeError, ImportError
+                TypeError, ImportError, RuntimeError
             ) as exc:
                 raise HTTPException(
                     503, "Music compatibility unavailable"

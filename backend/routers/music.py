@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from psycopg.types.json import Jsonb
@@ -17,6 +18,24 @@ CATALOG_PATH = (
 )
 SEARCH_LIMIT = 20
 MAX_TXT_SIZE = 5 * 1024 * 1024
+
+_engine = None
+_engine_lock = Lock()
+
+
+@contextmanager
+def get_music_engine():
+    global _engine
+
+    with _engine_lock:
+        if _engine is None:
+            _engine = MusicEngine(
+                CATALOG_PATH.parent,
+                check_same_thread=False,
+                manifest_path=CATALOG_PATH.parent / "catalog_manifest.json"
+            )
+
+        yield _engine
 
 
 class ArtistSelection(BaseModel):
@@ -235,7 +254,7 @@ def import_music(
     if len(data) > MAX_TXT_SIZE:
         raise HTTPException(413, "File is too large")
 
-    # UTF-8-sig поддерживает обычный UTF-8 и файлы с BOM.
+    # UTF-8-sig поддерживает обычный UTF-8 и файлы с BOM
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -244,17 +263,19 @@ def import_music(
     if not text.strip():
         raise HTTPException(422, "Empty file")
 
-    # Ядро создаётся и закрывается в рамках одного синхронного запроса.
+    # Используем общий экземпляр музыкального движка
     try:
-        engine = MusicEngine(CATALOG_PATH.parent)
+        with get_music_engine() as engine:
+            try:
+                profile = engine.import_text(text)
+            except ValueError as exc:
+                raise HTTPException(
+                    422, "No valid music profile"
+                ) from exc
     except (OSError, ValueError, sqlite3.Error) as exc:
-        raise HTTPException(503, "Music Engine unavailable") from exc
-
-    with engine:
-        try:
-            profile = engine.import_text(text)
-        except ValueError as exc:
-            raise HTTPException(422, "No valid music profile") from exc
+        raise HTTPException(
+            503, "Music Engine unavailable"
+        ) from exc
 
     counts = {str(aid): count for aid, count in profile.counts.items()}
 

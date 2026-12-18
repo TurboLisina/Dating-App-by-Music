@@ -1,21 +1,18 @@
+import logging
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
+from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-from psycopg.rows import dict_row
-
-import logging
-
-from backend.routers.media import get_storage_root
+from backend.routers.media import get_storage_root, remove_photo
+from backend.routers.registration import publish_profile
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-from typing import Literal
-from backend.routers.registration import publish_profile
 
 class ProfileData(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -34,6 +31,7 @@ class ProfileData(BaseModel):
     description: str | None = Field(
         default=None, max_length=2000
     )
+
 
 @router.patch("/profile")
 def update_profile(
@@ -128,6 +126,7 @@ def update_profile(
 
     return {"id": user_id}
 
+
 @router.get("/profile")
 def get_profile(
     user: dict = Depends(require_telegram_user)
@@ -190,6 +189,7 @@ def get_profile(
 
     return profile
 
+
 class ProfileStatus(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -226,6 +226,8 @@ def update_profile_status(
             raise HTTPException(403, "Pause unavailable")
 
     return {"status": 2, "next_step": "paused"}
+
+
 @router.delete("/profile", status_code=204)
 def delete_profile(
     user: dict = Depends(require_telegram_user)
@@ -274,9 +276,9 @@ def delete_profile(
                 logger.error("Invalid photo storage path")
                 continue
 
-            path.unlink(missing_ok=True)
+            remove_photo(storage_key)
 
-        except OSError:
+        except Exception:
             logger.exception(
                 "Photo cleanup failed for user %s",
                 user_id

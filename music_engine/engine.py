@@ -60,8 +60,57 @@ class CompatibilityResult:
     algorithm_version: str = ALGORITHM_VERSION
 
 
+def read_catalog_manifest(manifest_path, paths):
+    manifest = json.loads(
+        Path(manifest_path).read_text(encoding="utf-8")
+    )
+
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("format_version") != 1
+        or manifest.get("algorithm_version") != ALGORITHM_VERSION
+    ):
+        raise ValueError("Invalid catalog manifest")
+
+    hashes = manifest.get("files")
+
+    if (
+        not isinstance(hashes, dict)
+        or set(hashes) != {p.name for p in paths}
+    ):
+        raise ValueError("Catalog manifest file list mismatch")
+
+    for key in ("catalog_id", "catalog_version"):
+        value = manifest.get(key)
+
+        if (
+            not isinstance(value, str)
+            or len(value) != 64
+            or any(c not in "0123456789abcdef" for c in value)
+        ):
+            raise ValueError("Invalid catalog identifier")
+
+    for path in paths:
+        for suffix in ("-wal", "-journal"):
+            if Path(str(path) + suffix).exists():
+                raise ValueError(f"Active SQLite journal: {path.name}")
+
+        with path.open("rb") as file:
+            actual = hashlib.file_digest(file, "sha256").hexdigest()
+
+        if actual != hashes[path.name]:
+            raise ValueError(f"Catalog file changed: {path.name}")
+
+    return manifest
+
+
 class MusicEngine:
-    def __init__(self, data_dir='.', *, graph=None, index=None, genres=None, matrix=None):
+    def __init__(
+        self, data_dir=".", *,
+        graph=None, index=None, genres=None, matrix=None,
+        check_same_thread=True,
+        manifest_path=None
+    ):
         root = Path(data_dir)
         paths = tuple(Path(p) if p is not None else root / n for p, n in zip(
             (graph, index, genres, matrix), ('dam_music.sqlite', 'dam_artist_distances.sqlite',
@@ -71,10 +120,19 @@ class MusicEngine:
         for p in paths:
             if not p.is_file():
                 raise FileNotFoundError(p)
+        manifest = (
+            read_catalog_manifest(manifest_path, paths)
+            if manifest_path is not None else None
+        )
         self._stack = ExitStack()
         self._closed = False
         try:
-            graph_db, index_db, genre_db, matrix_db = [self._stack.enter_context(closing(readonly(p))) for p in paths]
+            graph_db, index_db, genre_db, matrix_db = [
+                self._stack.enter_context(
+                    closing(readonly(p, check_same_thread=check_same_thread))
+                )
+                for p in paths
+            ]
             nodes, _, _, _, digest = load_graph(paths[2])
             info = metadata(matrix_db)
             if info.get('graph_sha256') != digest:
@@ -86,10 +144,20 @@ class MusicEngine:
                 raise ValueError('Incomplete genre matrix')
             if matrix_db.execute('SELECT idx FROM distance_rows ORDER BY idx').fetchall() != [(i,) for i in range(n)]:
                 raise ValueError('Genre matrix rows mismatch')
-            self._model = MusicModel(graph_db, index_db, genre_db, paths[3])
+            self._model = MusicModel(
+                graph_db,
+                index_db,
+                genre_db,
+                paths[3],
+                verified_graph=manifest is not None
+            )
             keys = {k for k,_ in nodes}
             if any(g not in keys for _,g,_ in self._model.assignment_rows):
                 raise ValueError('Unknown genre in artist assignments')
+            if manifest is not None:
+                self.catalog_id = manifest["catalog_id"]
+                self.catalog_version = manifest["catalog_version"]
+                return
             # Версия идентификатора каталога не зависит от рёбер графа и жанров: сохранённые профили
             # остаются действительными после обновления тегов, но не после изменения ID или имён.
             identity = hashlib.sha256()
@@ -102,7 +170,23 @@ class MusicEngine:
                             (index_db,'SELECT src,missing_expanded FROM bfs_coverage ORDER BY src'),
                             (matrix_db,'SELECT distances FROM distance_rows ORDER BY idx')):
                 for row in db.execute(sql):
-                    release.update(row[0] if isinstance(row[0],bytes) else (json.dumps(row)+'\n').encode())
+                    if isinstance(row[0], bytes):
+                        release.update(row[0])
+
+                    elif len(row) == 3 and type(row[0]) is type(row[1]) is type(row[2]) is int:
+                        release.update(
+                            f"[{row[0]}, {row[1]}, {row[2]}]\n".encode()
+                        )
+
+                    elif len(row) == 2 and type(row[0]) is type(row[1]) is int:
+                        release.update(
+                            f"[{row[0]}, {row[1]}]\n".encode()
+                        )
+
+                    else:
+                        release.update(
+                            (json.dumps(row) + "\n").encode()
+                        )
             self.catalog_version = release.hexdigest()
         except BaseException:
             self.close()
@@ -240,6 +324,8 @@ class MusicEngine:
             cb * coverage_b if coverage_b is not None else None,
             self.catalog_version
         )
-    
+
     def score(self, a: MusicProfile, b: MusicProfile) -> float:
-        return self.compare(a,b).compatibility
+        left = self._checked_profile(a)
+        right = self._checked_profile(b)
+        return self._model.score(left, right)

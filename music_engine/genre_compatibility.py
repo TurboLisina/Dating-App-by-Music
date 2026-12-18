@@ -67,6 +67,22 @@ def optimal_transport(a, b, pair_similarity):
                 weights.append(s)
     if not edges:
         return 0.0
+    # При равных весах транспорт сводится к оптимальному назначению.
+    # Ограничиваем размер плотной матрицы для больших TXT-профилей.
+    n = len(a)
+    if (
+        n == len(b) and n <= 50
+        and all(v == 1 / n for _, v in a)
+        and all(v == 1 / n for _, v in b)
+    ):
+        from scipy.optimize import linear_sum_assignment
+
+        matrix = [[0.0] * n for _ in range(n)]
+        for (i, j), weight in zip(edges, weights):
+            matrix[i][j] = weight
+        rows, cols = linear_sum_assignment(matrix, maximize=True)
+        return 100 * (math.fsum(matrix[i][j] for i, j in zip(rows, cols)) / n)
+
     from scipy.optimize import linprog
     from scipy.sparse import coo_matrix
 
@@ -84,7 +100,22 @@ def optimal_transport(a, b, pair_similarity):
 
 
 def compare_genres(matrix_path, a, b):
-    """Сравнивает известные канонические ключи жанров с помощью утверждённой матрицы."""
+    """Сравнивает жанры с помощью утверждённой матрицы."""
+
+    index_cache = {}
+    row_cache = {}
+
     with closing(readonly(matrix_path)) as db:
         metadata(db)
-        return optimal_transport(a, b, lambda g, h: similarity(lookup(db, g, h)))
+
+        return optimal_transport(
+            a,
+            b,
+            lambda g, h: similarity(
+                lookup(
+                    db, g, h,
+                    index_cache=index_cache,
+                    row_cache=row_cache
+                )
+            )
+        )

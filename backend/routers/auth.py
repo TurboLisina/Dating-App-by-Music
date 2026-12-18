@@ -13,8 +13,8 @@ authorization_header = APIKeyHeader(name="Authorization", auto_error=False)
 
 def get_or_create_user(telegram_id: int, username: str | None):
     with get_connection() as conn, conn.cursor() as cursor:
-        # При первом входе создаём пользователя При повторном обновляем username
-        # если Telegram не передал новый. В этом случае RETURNING не вернёт строку.
+        # Для опубликованной или приостановленной анкеты нужен username.
+        # Без него условие UPDATE не выполнится и RETURNING не вернёт строку.
         cursor.execute(
             """
             INSERT INTO users (telegram_id, telegram_username)

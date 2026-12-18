@@ -1,0 +1,19 @@
+[project]
+name = "dating-app-by-music"
+version = "0.1.0"
+requires-python = "==3.12.*"
+
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "psycopg[binary]",
+    "python-dotenv",
+    "httpx",
+    "Pillow",
+    "python-multipart",
+    "scipy",
+    "vercel-blob==0.6.4",
+]
+
+[tool.vercel]
+entrypoint = "backend.main:app"

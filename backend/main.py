@@ -1,4 +1,5 @@
-from fastapi import FastAPI
+import psycopg
+from fastapi import FastAPI, HTTPException
 
 from backend.database import get_connection
 from backend.routers.auth import router as auth_router
@@ -11,6 +12,7 @@ from backend.routers.music import router as music_router
 from backend.routers.profile import router as profile_router
 from backend.routers.reactions import router as reactions_router
 from backend.routers.registration import router as registration_router
+from backend.routers.telegram import router as telegram_router
 
 app = FastAPI(title="DAM API")
 
@@ -26,6 +28,7 @@ routers = (
     feed_router,
     reactions_router,
     matches_router,
+    telegram_router,
 )
 
 # Общий префикс даёт всем разделам адреса вида /api/v1/profile
@@ -33,7 +36,7 @@ for router in routers:
     app.include_router(router, prefix="/api/v1")
 
 
-# Проверка жизненных показетелей приложения
+# Проверка доступности приложения
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -42,8 +45,11 @@ def health():
 # Отдельно проверяем соединение с PostgreSQL
 @app.get("/health/db")
 def health_db():
-    with get_connection() as conn, conn.cursor() as cursor:
-        cursor.execute("SELECT current_database();")
-        result = cursor.fetchone()
+    try:
+        with get_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except psycopg.Error as exc:
+        raise HTTPException(503, "Database unavailable") from exc
 
-    return {"database": result[0]}
+    return {"status": "ok"}

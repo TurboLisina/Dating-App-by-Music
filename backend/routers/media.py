@@ -4,12 +4,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import Response
 from PIL import Image, ImageOps
+from pydantic import BaseModel, Field, StrictInt
 
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
-from fastapi.responses import Response
-from pydantic import BaseModel, Field, StrictInt
 from backend.routers.feed import get_feed_candidates
 from backend.routers.matches import get_match_candidates
 
@@ -23,6 +23,52 @@ MAX_PHOTOS = 6
 def get_storage_root():
     default = Path(__file__).resolve().parents[2] / "storage" / "photos"
     return Path(os.getenv("MEDIA_ROOT", str(default)))
+
+
+def save_photo(storage_key, image):
+    if os.getenv("MEDIA_STORAGE") == "blob":
+        from vercel.blob import sync as blob
+
+        buffer = BytesIO()
+        image.save(buffer, format="WEBP", quality=85)
+
+        blob.put_blob(
+            storage_key,
+            buffer.getvalue(),
+            access="private",
+            content_type="image/webp"
+        )
+    else:
+        path = get_storage_root() / storage_key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(path, format="WEBP", quality=85)
+
+
+def read_photo(storage_key):
+    if os.getenv("MEDIA_STORAGE") == "blob":
+        from vercel.blob import sync as blob
+        from vercel.blob.errors import BlobNotFoundError
+
+        try:
+            return blob.get_blob(
+                storage_key, access="private"
+            ).body
+        except BlobNotFoundError as exc:
+            raise FileNotFoundError(storage_key) from exc
+
+    return (get_storage_root() / storage_key).read_bytes()
+
+
+def remove_photo(storage_key):
+    if os.getenv("MEDIA_STORAGE") == "blob":
+        from vercel.blob import sync as blob
+
+        blob.delete_blob(storage_key)
+    else:
+        path = get_storage_root() / storage_key
+        path.unlink(missing_ok=True)
+
+
 def get_media_owner(conn, user):
     owner = conn.execute(
         """
@@ -88,7 +134,7 @@ def upload_photo(
     except (OSError, ValueError, Image.DecompressionBombError):
         raise HTTPException(415, "Invalid image")
 
-    path = None
+    storage_key = None
 
     try:
         with get_connection() as conn:
@@ -118,11 +164,7 @@ def upload_photo(
             # Формируем уникальный ключ фотографии
             storage_key = f"{user_id}/{uuid4().hex}.webp"
 
-            path = get_storage_root() / storage_key
-            path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Сохраняем обработанную фотографию
-            image.save(path, format="WEBP", quality=85)
+            save_photo(storage_key, image)
 
             # Записываем информацию в PostgreSQL
             result = conn.execute(
@@ -136,14 +178,20 @@ def upload_photo(
             ).fetchone()
 
     except Exception:
-        if path is not None:
-            path.unlink(missing_ok=True)
+        if storage_key is not None:
+            try:
+                remove_photo(storage_key)
+            except Exception:
+                import logging
+
+                logging.exception("Photo cleanup failed")
         raise
 
     return {
         "id": result[0],
         "position": position
     }
+
 
 @router.get("/media/{media_id}")
 def get_photo(
@@ -183,7 +231,6 @@ def get_photo(
         storage_key, owner_id = result
 
         # Если фотография чужая, проверяем право доступа
-                # Проверяем доступ к чужим фотографиям
         if viewer_id != owner_id:
             username = user.get("username")
 
@@ -224,10 +271,8 @@ def get_photo(
                 if not candidates:
                     raise HTTPException(404, "Photo not found")
 
-    path = get_storage_root() / storage_key
-
     try:
-        data = path.read_bytes()
+        data = read_photo(storage_key)
     except FileNotFoundError:
         raise HTTPException(404, "Photo file not found")
 
@@ -236,6 +281,7 @@ def get_photo(
         media_type="image/webp",
         headers={"Cache-Control": "no-store"}
     )
+
 
 @router.delete("/media/{media_id}", status_code=204)
 def delete_photo(
@@ -268,13 +314,13 @@ def delete_photo(
             """,
             (user_id,)
         ).fetchall()
-        
+
         # Запрещаем удалять последнее фото опубликованной анкеты
         if status in (1, 2) and not rows:
             raise HTTPException(
                 409, "At least one photo required"
             )
-        
+
         # Обновляем позиции
         for position, row in enumerate(rows, start=1):
             conn.execute(
@@ -286,16 +332,17 @@ def delete_photo(
                 (position, row[0])
             )
 
-    # Удаляем сам файл с диска после фиксации транзакции
-    path = get_storage_root() / result[0]
-    path.unlink(missing_ok=True)
+    # Удаляем файл из хранилища после фиксации транзакции
+    remove_photo(result[0])
 
     return Response(status_code=204)
+
 
 class MediaOrder(BaseModel):
     media_ids: list[StrictInt] = Field(
         min_length=1, max_length=6
     )
+
 
 @router.put("/media/order", status_code=204)
 def update_media_order(
@@ -352,3 +399,14 @@ def update_media_order(
             )
 
     return Response(status_code=204)
+
+
+def photo_exists(storage_key):
+    if os.getenv("MEDIA_STORAGE") == "blob":
+        try:
+            read_photo(storage_key)
+            return True
+        except FileNotFoundError:
+            return False
+
+    return (get_storage_root() / storage_key).is_file()

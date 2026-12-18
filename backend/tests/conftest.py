@@ -29,6 +29,7 @@ def db_env(monkeypatch, tmp_path):
 
     monkeypatch.setenv("BOT_TOKEN", TEST_TOKEN)
     monkeypatch.setenv("DB_NAME", "dam_test")
+    monkeypatch.delenv("MEDIA_STORAGE", raising=False)
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
     with get_connection() as conn:
         assert conn.execute("SELECT current_database()").fetchone()[0] == "dam_test"
