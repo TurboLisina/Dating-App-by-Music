@@ -62,8 +62,8 @@ export function toggleArtist(selected: Map<number, NamedItem>, artist: NamedItem
 
 export function photoError(file: Pick<File, 'type' | 'size'>) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
-    return 'Выбери фотографию JPEG, PNG или WebP.';
-  if (!file.size || file.size > MAX_PHOTO_BYTES) return 'Размер фото должен быть не больше 4 МБ.';
+    return 'Не удалось открыть этот формат фото. Выбери другое фото.';
+  if (!file.size || file.size > MAX_PHOTO_BYTES) return 'Фото слишком большое. Выбери другое фото или уменьши его размер.';
   return null;
 }
 

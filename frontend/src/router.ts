@@ -14,8 +14,19 @@ const stepRoutes = {
   blocked: '/blocked',
 } as const satisfies Record<RegistrationStep, string>;
 
+export const reviewRoutes = [
+  '/registration/review/personal', '/registration/review/photos',
+  '/registration/review/music', '/registration/review/filters',
+] as const;
+export type ReviewRoute = typeof reviewRoutes[number];
+
+export function isReviewRoute(path: string): path is ReviewRoute {
+  return reviewRoutes.some(route => route === path);
+}
+
 export type Route =
   | typeof stepRoutes[RegistrationStep]
+  | ReviewRoute
   | '/welcome'
   | '/matches'
   | '/profile';
@@ -53,6 +64,10 @@ export function resolveRoute(session: Session, path: string): Route {
 
   if (path === '/welcome' && session.next_step === 'music') {
     return '/welcome';
+  }
+
+  if (isReviewRoute(path)) {
+    return session.next_step === 'preview' ? path : defaultRoute(session);
   }
 
   const requestedIndex = draftRoutes.findIndex(route => route === path);
@@ -136,6 +151,16 @@ export function createRouter(
 
   return {
     navigate,
+
+    // Обновляем маршрут и серверное состояние одним рендером.
+    transition(session: Session, path: Route, replace = false) {
+      const route = resolveRoute(session, path);
+      if (route !== navigation.getPath()) {
+        if (replace) navigation.replace(route);
+        else navigation.push(route);
+      }
+      store.set({ kind: 'ready', session });
+    },
 
     goToCurrentStep() {
       const state = store.get();

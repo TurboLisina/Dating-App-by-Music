@@ -298,8 +298,8 @@ progress { width: 100%; height: 6px; accent-color: var(--accent) }
 .saved-music small { color: var(--muted); font-weight: 400 }
 .photo-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 16px 0 8px }
 .photo-tile { min-width: 0; border-radius: 13px; overflow: hidden; background: var(--surface) }
-.photo-picture,.preview-picture { position: relative; aspect-ratio: 3/4; overflow: hidden; background: var(--surface) }
-.photo-picture img,.preview-picture img { width: 100%; height: 100%; object-fit: cover; display: block }
+.photo-picture { position: relative; aspect-ratio: 3/4; overflow: hidden; background: var(--surface) }
+.photo-picture img { width: 100%; height: 100%; object-fit: cover; display: block }
 .photo-unavailable::after { content: 'Фото недоступно'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: var(--surface); font-size: 12px; text-align: center }
 .main-photo { font-size: 10px; font-weight: 800; border-radius: 8px; background: var(--accent); color: var(--on); position: absolute; top: 6px; left: 6px; padding: 4px 6px }
 .photo-tools { display: flex; justify-content: space-around; min-height: 44px }
@@ -313,15 +313,13 @@ progress { width: 100%; height: 6px; accent-color: var(--accent) }
 .registration-footer > .text-button { width: 100% }
 .preview-intro { margin-bottom: 14px; font-size: 14px }
 .profile-preview { border: 1px solid var(--line); background: var(--surface); border-radius: 20px; overflow: hidden }
-.preview-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none }
-.preview-photos::-webkit-scrollbar { display: none }
-.preview-picture { flex: 0 0 100%; aspect-ratio: 4/5; max-height: 44dvh; scroll-snap-align: start }
+.preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.profile-edit { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--surface); color: var(--accent) }
+.profile-edit svg { width: 21px; height: 21px }
+.profile-preview .photo-gallery { height: clamp(180px,44dvh,410px) }
 .preview-info { display: grid; gap: 7px; padding: 16px }
 .preview-info h2 { font-size: 21px; line-height: 1.25; font-weight: 800; margin: 0; overflow-wrap: anywhere }
 .about-text { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere }
-.review-actions { margin-top: 22px }
-.review-link { width: 100%; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; min-height: 52px; text-align: left; font-size: 14px; font-weight: 600 }
-.review-link svg { width: 18px; color: var(--muted) }
 @media (max-width: 359px) {
   .registration-footer { padding-inline: 16px }
   .photo-grid { gap: 7px }
@@ -334,3 +332,48 @@ progress { width: 100%; height: 6px; accent-color: var(--accent) }
 .age-summary:empty { display: none }
 
 [hidden] { display: none !important }
+.review-heading { font-size: 15px; font-weight: 700; color: var(--muted) }
+.review-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; background: var(--surface); padding: 4px; border-radius: 14px; margin: 8px 0 0 }
+.review-tabs .segment { font-size: 12px; min-height: 38px; padding: 0 4px }
+.edit-dialog { width: min(340px,calc(100% - 32px)); border: 1px solid var(--line); border-radius: 20px; padding: 20px; background: var(--surface); color: var(--ink) }
+.edit-dialog::backdrop { background: #0009 }
+.edit-dialog h2 { font-size: 19px; margin: 0 0 10px }
+.edit-dialog p { margin-bottom: 18px }
+.edit-dialog button + button { margin-top: 8px }
+
+/* Лента R1: одна карточка, фиксированные действия над основной навигацией. */
+.feed-page { padding-top: 2px; padding-bottom: 12px; }
+.feed-card { min-width: 0 }
+.photo-gallery { position: relative; overflow: hidden; background: var(--surface); isolation: isolate }
+.gallery-track { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch }
+.gallery-track::-webkit-scrollbar { display: none }
+.gallery-slide { position: relative; flex: 0 0 100%; height: 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; display: grid; align-content: center; justify-items: center; color: var(--muted); font-size: 13px }
+.gallery-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none }
+.gallery-indicators { position: absolute; top: 0; left: 10px; right: 10px; display: flex; gap: 4px; z-index: 1 }
+.gallery-segment { flex: 1; min-height: 44px; display: grid; align-items: start; padding-top: 12px }
+.gallery-segment::after { content: ''; width: 100%; height: 3px; border-radius: 4px; background: #ffffff66; box-shadow: 0 1px 3px #0005 }
+.gallery-segment[aria-pressed=true]::after { background: white }
+.feed-photo { border-radius: 20px; height: clamp(200px,49dvh,440px) }
+.feed-identity { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 12px }
+.feed-person { min-width: 0 }
+.feed-person h1 { font-family: Manrope,sans-serif; font-size: 27px; font-weight: 800; letter-spacing: -.5px; overflow-wrap: anywhere; text-wrap: initial }
+.feed-person p { margin-top: 5px; font-size: 14px }
+.feed-score { width: 66px; height: 66px; flex: 0 0 66px; display: grid; place-items:center; background: conic-gradient(var(--accent) var(--score), var(--surface) 0); border-radius: 50%; position: relative; color: var(--accent) }
+.feed-score::before { content: ''; border-radius: 50%; background: var(--bg); position:absolute; inset:3px }
+.feed-score strong { position: relative; font-size: 18px; font-weight: 800 }
+.feed-description { color: var(--ink); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere }
+.feed-actions { display: flex; justify-content: center; align-items: center; flex: none; gap: clamp(18px,7vw,32px); padding: 12px 20px 14px; border-top: 1px solid var(--line); background: var(--bg) }
+.feed-reaction { display: grid; place-items: center; border-radius: 50%; width: 62px; height: 62px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); transition: background .16s, color .16s, border-color .16s }
+.feed-reaction svg { width: 28px; height: 28px; stroke-width: 2 }
+.feed-reaction.later { width: 50px; height: 50px; color: var(--muted) }
+.feed-reaction.later svg { width: 23px; height: 23px; stroke-width: 1.8 }
+.feed-reaction.like { background: color-mix(in srgb,var(--accent) 15%,var(--surface)); color: var(--accent); border-color: color-mix(in srgb,var(--accent) 55%,var(--surface)) }
+.feed-reaction:active:enabled { color: var(--accent); border-color: var(--accent); filter: none; background: color-mix(in srgb,var(--accent) 22%,var(--surface)) }
+.feed-reaction.like:active:enabled { background: var(--accent); color: var(--on) }
+.review-tabs .segment { min-height: 44px }
+@media (max-height: 620px) {
+  .feed-photo { height: clamp(150px,40dvh,250px) }
+  .feed-actions { padding: 6px 12px }
+  .feed-reaction { width: 50px; height: 50px }
+  .feed-reaction.later { width: 44px; height: 44px }
+}

@@ -1,12 +1,14 @@
 import { ApiError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
-import type { Route } from '../router';
+import { isReviewRoute, reviewRoutes, type ReviewRoute, type Route } from '../router';
 import type { Gender, MusicProfile, NamedItem, Photo, PreferredGender } from '../types/api';
 import { artistAvatar, button, el, field, header, icon } from '../ui/components';
 import {
   filterData, latestBirthDate, MAX_ARTISTS, MAX_PHOTOS, movePhoto,
-  personalData, photoError, requestMessage, toggleArtist,
+  personalData, requestMessage, toggleArtist,
 } from './model';
+import { photoGallery } from '../ui/gallery';
+import { preparePhoto } from './photo';
 import { latestSearch } from './search';
 
 export interface RegistrationApi {
@@ -36,7 +38,9 @@ const steps: DraftRoute[] = [
   '/registration/filters', '/registration/preview',
 ];
 
-export function mountRegistration(root: HTMLElement, page: HTMLElement, route: DraftRoute, actions: RegistrationActions) {
+export function mountRegistration(root: HTMLElement, page: HTMLElement, requestedRoute: DraftRoute | ReviewRoute, actions: RegistrationActions) {
+  const editing = isReviewRoute(requestedRoute);
+  const route = (editing ? requestedRoute.replace('/review/', '/') : requestedRoute) as DraftRoute;
   const api = actions.api;
   const lifetime = new AbortController();
   const footer = el('div', 'registration-footer');
@@ -47,6 +51,20 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
   let generation = 0;
   let busy = false;
   let initialMusicView = actions.demoMusicView;
+  let changed = () => false;
+
+  function leave(target: Route) {
+    if (!changed()) { actions.navigate(target); return; }
+    const dialog = el('dialog', 'edit-dialog');
+    dialog.append(el('h2', '', 'Не сохранять изменения?'),
+      el('p', '', 'Несохранённые поля будут потеряны.'),
+      button('Продолжить редактирование', () => dialog.close(), 'primary'),
+      button('Выйти без сохранения', () => { dialog.close(); actions.navigate(target); }, 'secondary'));
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    root.append(dialog);
+    dialog.showModal();
+  }
+
 
   function active(version = generation) {
     return !lifetime.signal.aborted && version === generation;
@@ -54,6 +72,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
 
   function clearView() {
     generation++;
+    changed = () => false;
     cleanup.splice(0).forEach(dispose => dispose());
     page.replaceChildren();
     page.className = 'page registration';
@@ -65,15 +84,28 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
   function shell(title: string, back?: () => void) {
     clearView();
     const bar = el('div', 'step');
-    const previous = button('', back ?? (() => actions.navigate(steps[steps.indexOf(route) - 1] ?? '/welcome')), 'tool');
+    const previous = button('', back ?? (() => editing
+      ? leave('/registration/preview')
+      : actions.navigate(steps[steps.indexOf(route) - 1] ?? '/welcome')), 'tool');
     previous.setAttribute('aria-label', 'Назад');
     previous.append(icon('back'));
     const progress = el('progress');
     progress.max = steps.length;
     progress.value = steps.indexOf(route) + 1;
     progress.setAttribute('aria-label', 'Прогресс регистрации');
-    bar.append(previous, progress);
-    page.append(bar, header(title));
+    bar.append(previous, editing ? el('span', 'review-heading', 'Редактирование') : progress);
+    page.append(bar);
+    if (editing) {
+      const tabs = el('div', 'review-tabs');
+      const labels = ['Анкета', 'Фото', 'Музыка', 'Поиск'];
+      reviewRoutes.forEach((target, i) => {
+        const tab = button(labels[i], () => { if (target !== requestedRoute) leave(target); }, 'segment');
+        tab.setAttribute('aria-pressed', String(target === requestedRoute));
+        tabs.append(tab);
+      });
+      page.append(tabs);
+    }
+    page.append(header(title));
   }
 
   // После изменения поля устаревшая ошибка валидации не должна оставаться над кнопкой.
@@ -129,7 +161,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
   }
 
   function advance(next: Route) {
-    return actions.advance(next, lifetime.signal);
+    return actions.advance(editing && next !== '/feed' ? '/registration/preview' : next, lifetime.signal);
   }
 
   function done(label: string, handler: () => void) {
@@ -174,7 +206,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
       const note = el('p', 'privacy', 'В анкете не будет полного плейлиста');
       note.prepend(icon('lock'));
       page.append(methods, note);
-      if (saved?.artists.length) done('Продолжить', () => void run(() => advance('/registration/personal')));
+      if (saved?.artists.length) done(editing ? 'Готово' : 'Продолжить', () => void run(() => advance('/registration/personal')));
       const initial = initialMusicView;
       initialMusicView = undefined;
       if (initial === 'manual') manual(saved);
@@ -199,7 +231,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
   }
 
   function manual(saved: MusicProfile | null) {
-    shell('Исполнители', music);
+    shell('Исполнители', editing ? () => leave('/registration/preview') : music);
     page.classList.add('music', 'manual');
     const replacingImport = saved !== null && saved.total_tracks !== null;
     const selected = new Map<number, NamedItem>(
@@ -214,7 +246,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
     for (let i = 0; i < MAX_ARTISTS; i++) bars.append(el('i'));
     const meter = el('div', 'meter');
     meter.append(el('span', '', 'Выбрано'), count, bars);
-    let only = false;
+    let only = editing && selected.size > 0;
     let results: NamedItem[] = actions.demoArtists ?? [];
     let listNote = '';
     const search = latestSearch(api.music.search, items => {
@@ -236,10 +268,12 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
       listNote = '';
       renderList();
     }, 'filter');
-    const save = done(replacingImport ? 'Заменить профиль' : 'Продолжить', () => {
+    const original = new Set(replacingImport ? [] : (saved?.artists ?? []).map(artist => artist.id));
+    changed = () => replacingImport ? selected.size > 0 : selected.size !== original.size || [...selected.keys()].some(id => !original.has(id));
+    const save = done(replacingImport ? 'Заменить профиль' : editing ? 'Сохранить изменения' : 'Продолжить', () => {
       if (!selected.size || selected.size > MAX_ARTISTS) return;
       void run(async () => {
-        await api.music.select([...selected.keys()]);
+        if (!saved || changed()) await api.music.select([...selected.keys()]);
         await advance('/registration/personal');
       }, renderList);
     });
@@ -389,11 +423,14 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
         el('p', 'form-note', 'Регистрация сейчас доступна с 18 лет. Другие увидят только возраст.'),
         gender.group, city.wrap);
       page.append(form);
-      done('Продолжить', () => {
+      changed = () => name.value.trim() !== (profile.name ?? '') ||
+        date.value !== (profile.birth_date ?? '') || gender.get() !== profile.gender ||
+        city.get()?.id !== profile.city_id;
+      done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
         const data = personalData(name.value, date.value, gender.get(), city.get());
         if (data.error !== undefined) { message.textContent = data.error; return; }
         void run(async () => {
-          await api.profile.update(data.value);
+          if (changed()) await api.profile.update(data.value);
           await advance('/registration/photos');
         });
       });
@@ -430,7 +467,8 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
       const hint = el('p', 'form-note', 'Добавь от 1 до 6 фотографий. Первое фото будет главным.');
       const input = el('input', 'file-input');
       input.type = 'file';
-      input.accept = 'image/jpeg,image/png,image/webp';
+      input.accept = 'image/*';
+      input.multiple = true;
       input.setAttribute('aria-label', 'Добавить фото');
       const description = el('textarea');
       description.maxLength = 2000;
@@ -438,11 +476,12 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
       description.value = profile.description;
       description.placeholder = 'Что хочешь рассказать о себе?';
       const refresh = button('Обновить фотографии', () => void mutate(async () => {}), 'text-button');
-      const save = done('Продолжить', () => {
+      changed = () => description.value !== profile.description;
+      const save = done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
         if (!items.length) return;
         if ([...description.value].length > 2000) { message.textContent = 'Описание: не больше 2000 символов.'; return; }
         void run(async () => {
-          await api.profile.update({ description: description.value });
+          if (changed()) await api.profile.update({ description: description.value });
           await advance('/registration/filters');
         }, renderControls);
       });
@@ -497,6 +536,10 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
           }
           const remove = button('×', () => void mutate(() => api.media.remove(photo.id)), 'photo-tool remove-photo');
           remove.setAttribute('aria-label', 'Удалить фото ' + (i + 1));
+          if (editing && items.length === 1) {
+            remove.dataset.boundary = 'true';
+            remove.title = 'Сначала добавь другое фото';
+          }
           tools.append(remove);
           tile.append(picture, tools);
           grid.append(tile);
@@ -510,14 +553,30 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
       }
 
       input.onchange = () => {
-        const file = input.files?.[0];
+        const files = Array.from(input.files ?? []);
         input.value = '';
-        if (!file || items.length >= MAX_PHOTOS || busy) return;
-        const error = photoError(file);
-        if (error) { message.textContent = error; return; }
-        void mutate(() => api.media.upload(file));
+        if (!files.length || busy || needsRefresh) return;
+        if (files.length > MAX_PHOTOS - items.length) {
+          message.textContent = 'Можно добавить ещё ' + (MAX_PHOTOS - items.length) + ' фото.';
+          return;
+        }
+        void mutate(async () => {
+          const prepared: File[] = [];
+          for (const file of files) {
+            if (lifetime.signal.aborted) return;
+            try { prepared.push(await preparePhoto(file)); }
+            catch (error) {
+              message.textContent = error instanceof Error ? error.message : 'Не удалось подготовить фото.';
+              return;
+            }
+          }
+          for (const file of prepared) {
+            if (lifetime.signal.aborted) break;
+            await api.media.upload(file);
+          }
+        });
       };
-      page.append(hint, grid, input, el('p', 'form-note', 'JPEG, PNG или WebP · до 4 МБ'), refresh,
+      page.append(hint, grid, input, ...(editing ? [el('p', 'form-note', 'Фото сохраняются сразу')] : []), refresh,
         field('О себе (необязательно)', description));
       renderGrid();
     }, photos);
@@ -580,11 +639,14 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
       const form = el('div', 'registration-form');
       form.append(gender.group, el('span', 'field-label', 'Возраст'), ages, ageSummary, city.wrap);
       page.append(form);
-      done('Продолжить', () => {
+      changed = () => gender.get() !== saved.preferred_gender ||
+        Number(min.value) !== saved.min_age || Number(max.value) !== saved.max_age ||
+        city.get()?.id !== saved.preferred_city_id;
+      done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
         const data = filterData(gender.get(), min.value, max.value, city.get());
         if (data.error !== undefined) { message.textContent = data.error; return; }
         void run(async () => {
-          await api.filters.save(data.value);
+          if (changed()) await api.filters.save(data.value);
           await advance('/registration/preview');
         });
       });
@@ -595,21 +657,21 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
     shell('Твоя анкета');
     void load(() => Promise.all([api.profile.get(), api.music.get(), api.filters.get()]), ([profile, musicProfile, savedFilters]) => {
       const card = el('article', 'profile-preview');
-      const images = el('div', 'preview-photos');
-      const controller = new AbortController();
-      cleanup.push(() => controller.abort());
       const sorted = [...profile.photos].sort((a, b) => a.position - b.position);
-      sorted.forEach(photo => {
-        const tile = el('div', 'preview-picture');
-        photoImage(photo, tile, controller.signal, () => tile.classList.add('photo-unavailable'));
-        images.append(tile);
-      });
+      const gallery = photoGallery(sorted, api.media.get, actions.accessChanged);
+      cleanup.push(gallery.dispose);
+      const edit = button('', () => actions.navigate('/registration/review/personal'), 'profile-edit');
+      edit.setAttribute('aria-label', 'Редактировать анкету');
+      edit.append(icon('edit'));
+      const heading = page.querySelector('header');
+      heading?.classList.add('preview-heading');
+      heading?.append(edit);
       const info = el('div', 'preview-info');
       info.append(el('h2', '', [profile.name, profile.age].filter(v => v !== null).join(', ')),
         el('p', '', profile.city_name ?? ''));
       if (profile.description) info.append(el('p', 'about-text', profile.description));
-      card.append(images, info);
-      page.append(el('p', 'preview-intro', 'Так будет выглядеть твоя анкета.'), card);
+      card.append(gallery.root, info);
+      page.append(card);
       const artists = musicProfile?.artists ?? [];
       if (artists.length) {
         const privateMusic = el('div', 'saved-music');
@@ -617,17 +679,6 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, route: D
           el('small', '', 'Исполнителей: ' + artists.length + ' · не отображается в анкете'));
         page.append(privateMusic);
       }
-      const review = el('div', 'review-actions');
-      for (const [label, target] of [
-        ['Редактировать анкету', '/registration/personal'],
-        ['Изменить музыку', '/registration/music'],
-        ['Настройки поиска', '/registration/filters'],
-      ] as const) {
-        const edit = button(label, () => actions.navigate(target), 'review-link');
-        edit.append(icon('next'));
-        review.append(edit);
-      }
-      page.append(review);
       const check = button('Проверить сохранённые данные', actions.retry, 'text-button');
       check.hidden = true;
       const publish = done('Опубликовать анкету', () => void run(async () => {

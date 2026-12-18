@@ -42,6 +42,13 @@ const router = createRouter(store, (state, route) => {
     retry: () => void launch(),
     resume: resumeDating,
     theme,
+    feed: {
+      api, navigate: path => router.navigate(path),
+      accessChanged: status => {
+        if (status === 401) store.set({ kind: 'unauthorized' });
+        else store.set({ kind: 'unavailable' });
+      },
+    },
     registration: {
       api,
       advance: advanceRegistration,
@@ -49,7 +56,7 @@ const router = createRouter(store, (state, route) => {
       retry: () => void launch(),
       accessChanged: status => {
         if (status === 401) store.set({ kind: 'unauthorized' });
-        else void launch();
+        else store.set({ kind: 'unavailable' });
       },
     },
   }, navigator.onLine);
@@ -60,8 +67,7 @@ async function advanceRegistration(next: Route, signal: AbortSignal) {
   if (signal.aborted) return;
   const current = store.get();
   if (current.kind !== 'ready') return;
-  store.set({ kind: 'ready', session: { userId: current.session.userId, ...registration } });
-  router.navigate(next);
+  router.transition({ userId: current.session.userId, ...registration }, next);
 }
 
 async function resumeDating() {

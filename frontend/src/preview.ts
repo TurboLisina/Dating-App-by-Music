@@ -2,6 +2,7 @@ import './styles/global.css';
 import { createThemeController } from './utils/theme';
 import { button, el, field, header, icon, themePicker } from './ui/components';
 import { renderScreen } from './ui/screens';
+import { createDemoFeed } from './feed/demo';
 import { createDemoRegistration, demoArtists } from './registration/demo';
 import type { Route } from './router';
 import type { AppState } from './store';
@@ -14,8 +15,9 @@ if (import.meta.env.DEV) {
   const select = el('select');
   const views = {
     welcome: 'Приветствие', music: 'Твоя музыка', manual: 'Исполнители', yandex: 'Яндекс Музыка',
+    editPersonal: 'Редактор анкеты', editPhotos: 'Редактор фото', editMusic: 'Редактор музыки', editFilters: 'Редактор поиска',
     personal: 'Личные данные', photos: 'Фотографии', filters: 'Настройки поиска', preview: 'Предпросмотр анкеты',
-    feed: 'Знакомства', matches: 'Симпатии', profile: 'Профиль', paused: 'Пауза', blocked: 'Блокировка',
+    feed: 'Знакомства', feedEmpty: 'Пустая лента', feedError: 'Ошибка ленты', matches: 'Симпатии', profile: 'Профиль', paused: 'Пауза', blocked: 'Блокировка',
     loading: 'Загрузка', offline: 'Нет сети', error: 'Ошибка сервера', components: 'Компоненты',
   };
   type View = keyof typeof views;
@@ -24,17 +26,24 @@ if (import.meta.env.DEV) {
     music: ['/registration/music', 0, 'music'],
     manual: ['/registration/music', 0, 'music'],
     yandex: ['/registration/music', 0, 'music'],
+    editPersonal: ['/registration/review/personal', 0, 'preview'],
+    editPhotos: ['/registration/review/photos', 0, 'preview'],
+    editMusic: ['/registration/review/music', 0, 'preview'],
+    editFilters: ['/registration/review/filters', 0, 'preview'],
     personal: ['/registration/personal', 0, 'personal'],
     photos: ['/registration/photos', 0, 'photos'],
     filters: ['/registration/filters', 0, 'filters'],
     preview: ['/registration/preview', 0, 'preview'],
     feed: ['/feed', 1, 'feed'],
+    feedEmpty: ['/feed', 1, 'feed'],
+    feedError: ['/feed', 1, 'feed'],
     matches: ['/matches', 1, 'feed'],
     profile: ['/profile', 1, 'feed'],
     paused: ['/paused', 2, 'paused'],
     blocked: ['/blocked', 3, 'blocked'],
   };
   const demo = createDemoRegistration();
+  const demoFeed = createDemoFeed();
   select.setAttribute('aria-label', 'Экран предпросмотра');
   for (const [key, name] of Object.entries(views)) select.add(new Option(name, key));
   const theme = createThemeController('dark', value => {
@@ -58,7 +67,7 @@ if (import.meta.env.DEV) {
   function show(view: View) {
     dispose?.();
     dispose = undefined;
-    if (view === 'paused' || view === 'feed') paused = view === 'paused';
+    if (view === 'paused' || view === 'feed' || view === 'feedEmpty' || view === 'feedError') paused = view === 'paused';
     select.value = view;
     frame.removeAttribute('aria-busy');
     if (view === 'components') {
@@ -81,6 +90,7 @@ if (import.meta.env.DEV) {
       theme, retry: () => show(view),
       resume: async () => show('feed'),
       navigate: go,
+      feed: { api: demoFeed.api, navigate: go, accessChanged: () => show('error') },
       registration: {
         api: demo.api, navigate: go, retry: () => show(view),
         advance: async (path, signal) => { if (!signal.aborted) go(path); },
@@ -91,7 +101,9 @@ if (import.meta.env.DEV) {
     }, view !== 'offline');
   }
   select.onchange = () => {
-    if (select.value === 'preview') demo.sample();
+    if (select.value === 'feed' || select.value === 'feedEmpty' || select.value === 'feedError')
+      demoFeed.reset(select.value === 'feedEmpty' ? 'empty' : select.value === 'feedError' ? 'error' : 'normal');
+    if (select.value === 'preview' || select.value.startsWith('edit')) demo.sample();
     show(select.value as View);
   };
   show('welcome');

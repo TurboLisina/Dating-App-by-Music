@@ -1,6 +1,7 @@
-import type { Route } from '../router';
+import { isReviewRoute, type Route } from '../router';
 import type { AppState } from '../store';
 import type { ThemeController } from '../utils/theme';
+import { mountFeed, type FeedActions } from '../feed/screen';
 import { mountRegistration, type RegistrationActions } from '../registration/screens';
 import { bottomNav, el, header, intro, pausedView, statusView, themePicker } from './components';
 
@@ -10,6 +11,7 @@ export interface ScreenActions {
   theme: ThemeController;
   resume?: () => Promise<void>;
   registration?: RegistrationActions;
+  feed?: FeedActions;
 }
 
 const titles = {
@@ -65,6 +67,10 @@ export function renderScreen(
     page.append(themePicker(actions.theme));
   } else if (route === '/paused') {
     page.append(header('Знакомства'), pausedView(actions.resume));
+  } else if (route === '/feed' && actions.feed) {
+    const dispose = mountFeed(root, page, actions.feed);
+    root.append(bottomNav(route, false, actions.navigate));
+    return dispose;
   } else if (route === '/feed' || route === '/matches') {
     const feed = route === '/feed';
     page.append(header(feed ? 'Знакомства' : 'Симпатии'), el('p', '', 'Раздел пока не подключён.'));
@@ -72,7 +78,7 @@ export function renderScreen(
     if (actions.registration) {
       return mountRegistration(root, page, route, actions.registration);
     }
-    page.append(header(titles[route]), el('p', '', 'Не удалось открыть регистрацию.'));
+    page.append(header(isReviewRoute(route) ? 'Редактирование анкеты' : titles[route]), el('p', '', 'Не удалось открыть регистрацию.'));
   }
   if (state.session.status === 1 || state.session.status === 2) {
     root.append(bottomNav(route, state.session.status === 2, actions.navigate));

@@ -146,3 +146,20 @@ describe('Маршрутизатор', () => {
     expect(render).not.toHaveBeenCalled();
   });
 });
+
+describe('Редактирование заполненного черновика', () => {
+  it('допускает прямые разделы только при готовности к предпросмотру', () => {
+    expect(resolveRoute(session(0, 'preview'), '/registration/review/music')).toBe('/registration/review/music');
+    expect(resolveRoute(session(0, 'photos'), '/registration/review/music')).toBe('/registration/photos');
+    expect(resolveRoute(session(1, 'feed'), '/registration/review/music')).toBe('/feed');
+    expect(resolveRoute(session(3, 'blocked'), '/registration/review/music')).toBe('/blocked');
+  });
+  it('обновляет серверное состояние и маршрут одним рендером', () => {
+    const { store, router, render } = setup('/registration/review/music');
+    store.set({ kind: 'ready', session: session(0, 'preview') });
+    render.mockClear();
+    router.transition(session(0, 'preview'), '/registration/preview');
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenLastCalledWith({ kind: 'ready', session: session(0, 'preview') }, '/registration/preview');
+  });
+});
