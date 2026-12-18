@@ -1,3 +1,6 @@
+import hashlib
+import json
+import os
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -7,6 +10,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictInt
 
+from backend import yandex_music
 from backend.database import get_connection
 from backend.routers.auth import require_telegram_user
 from music_engine import MusicEngine
@@ -277,6 +281,58 @@ def import_music(
             503, "Music Engine unavailable"
         ) from exc
 
+    return import_result(profile, user["id"], confirm)
+
+
+class YandexImport(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    url: str = Field(min_length=1, max_length=2048)
+    confirm: bool = Field(default=False, strict=True)
+    preview_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
+@router.post("/music/import/yandex")
+def import_yandex(
+    data: YandexImport,
+    user: dict = Depends(require_telegram_user)
+):
+    if os.getenv("YANDEX_MUSIC_IMPORT_ENABLED") != "1":
+        raise HTTPException(503, "Yandex Music import disabled")
+    if data.confirm and not data.preview_id:
+        raise HTTPException(422, "Preview required")
+
+    with get_connection() as conn:
+        get_music_user_id(conn, user["id"], "Import unavailable")
+
+    # Не удерживаем подключение PostgreSQL и блокировку движка во время загрузки.
+    try:
+        counts, stats = yandex_music.fetch_playlist(data.url)
+    except yandex_music.PlaylistError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except yandex_music.ServiceError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+    try:
+        with get_music_engine() as engine:
+            try:
+                profile = engine.import_counts(counts)
+            except ValueError as exc:
+                raise HTTPException(422, "No known artists") from exc
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        raise HTTPException(503, "Music Engine unavailable") from exc
+
+    # Повторная загрузка при подтверждении не должна менять просмотренный результат.
+    snapshot = [user["id"], profile.artist_counts, profile.total_tracks, stats]
+    preview_id = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+    if data.confirm and data.preview_id != preview_id:
+        raise HTTPException(409, "Playlist changed, preview again")
+
+    result = import_result(profile, user["id"], data.confirm)
+    return {**result, **stats, "preview_id": preview_id}
+
+
+def import_result(profile, telegram_id, confirm):
     counts = {str(aid): count for aid, count in profile.counts.items()}
 
     result = {
@@ -292,7 +348,7 @@ def import_music(
 
     # Предпросмотр ничего не записывает. Сохраняем только после подтверждения.
     if confirm:
-        saved = save_music_profile(user["id"], counts, profile.total_tracks)
+        saved = save_music_profile(telegram_id, counts, profile.total_tracks)
         result["revision"] = saved["revision"]
         result["saved"] = True
 
