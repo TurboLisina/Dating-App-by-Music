@@ -1,10 +1,11 @@
-import { isReviewRoute, matchId, type Route } from '../router';
+import { isReviewRoute, isProfileRoute, matchId, type Route } from '../router';
 import type { AppState } from '../store';
 import type { ThemeController } from '../utils/theme';
 import { mountFeed, type FeedActions } from '../feed/screen';
 import { mountMatches, type MatchesActions } from '../matches/screen';
+import { mountProfile, type ProfileActions } from '../profile/screen';
 import { mountRegistration, type RegistrationActions } from '../registration/screens';
-import { bottomNav, el, header, intro, pausedView, statusView, themePicker } from './components';
+import { bottomNav, button, el, header, intro, pausedView, statusView, themePicker } from './components';
 
 export interface ScreenActions {
   navigate: (route: Route) => void;
@@ -14,6 +15,7 @@ export interface ScreenActions {
   registration?: RegistrationActions;
   feed?: FeedActions;
   matches?: MatchesActions;
+  profile?: ProfileActions;
 }
 
 const titles = {
@@ -36,6 +38,10 @@ export function renderScreen(
     page.append(intro(state.kind === 'ready'
       ? () => actions.navigate('/registration/music') : undefined));
     return;
+  }
+  if (state.kind === 'deleted') {
+    const view=statusView('Профиль удалён','Анкета и данные знакомств удалены. При желании можно зарегистрироваться заново.','profile');
+    view.append(button('Начать заново',actions.retry));page.append(view);return;
   }
   if (state.kind === 'loading') {
     const loader = el('div', 'loader');
@@ -64,7 +70,11 @@ export function renderScreen(
     page.append(statusView('Анкета заблокирована', 'Доступ к приложению ограничен.', 'lock'));
     return;
   }
-  if (route === '/profile') {
+  if (route === '/profile' && actions.profile) {
+    const dispose=mountProfile(root,page,actions.profile);
+    root.append(bottomNav(route,state.session.status===2,actions.navigate));
+    return dispose;
+  } else if (route === '/profile') {
     root.prepend(header('Профиль'));
     page.append(themePicker(actions.theme));
   } else if (route === '/paused') {
@@ -84,7 +94,7 @@ export function renderScreen(
     if (actions.registration) {
       return mountRegistration(root, page, route as Parameters<typeof mountRegistration>[2], actions.registration);
     }
-    page.append(header(isReviewRoute(route) ? 'Редактирование анкеты' : titles[route as keyof typeof titles]), el('p', '', 'Не удалось открыть регистрацию.'));
+    page.append(header(isReviewRoute(route) || isProfileRoute(route) ? 'Редактирование анкеты' : titles[route as keyof typeof titles]), el('p', '', 'Не удалось открыть регистрацию.'));
   }
   if (state.session.status === 1 || state.session.status === 2) {
     root.append(bottomNav(route, state.session.status === 2, actions.navigate));

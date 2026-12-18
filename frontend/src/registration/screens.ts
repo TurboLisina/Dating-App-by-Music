@@ -1,6 +1,7 @@
+import { checkImport, importError, playlistLink, type YandexResult } from './yandex';
 import { ApiError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
-import { isReviewRoute, reviewRoutes, type ReviewRoute, type Route } from '../router';
+import { isReviewRoute, isProfileRoute, reviewRoutes, type ReviewRoute, type ProfileRoute, type Route } from '../router';
 import type { Gender, MusicProfile, NamedItem, Photo, PreferredGender } from '../types/api';
 import { artistAvatar, button, el, field, header, icon } from '../ui/components';
 import {
@@ -10,9 +11,10 @@ import {
 import { photoGallery } from '../ui/gallery';
 import { preparePhoto } from './photo';
 import { latestSearch } from './search';
+import { planPhotos, profilePatch } from '../profile/model';
 
 export interface RegistrationApi {
-  music: Pick<Endpoints['music'], 'get' | 'search' | 'select'>;
+  music: Pick<Endpoints['music'], 'get' | 'search' | 'select'> & Partial<Pick<Endpoints['music'], 'yandex'>>;
   profile: Pick<Endpoints['profile'], 'get' | 'update'>;
   media: Endpoints['media'];
   filters: Endpoints['filters'];
@@ -39,9 +41,11 @@ const steps: DraftRoute[] = [
   '/registration/filters', '/registration/preview',
 ];
 
-export function mountRegistration(root: HTMLElement, page: HTMLElement, requestedRoute: DraftRoute | ReviewRoute, actions: RegistrationActions) {
-  const editing = isReviewRoute(requestedRoute);
-  const route = (editing ? requestedRoute.replace('/review/', '/') : requestedRoute) as DraftRoute;
+export function mountRegistration(root: HTMLElement, page: HTMLElement, requestedRoute: DraftRoute | ReviewRoute | ProfileRoute, actions: RegistrationActions) {
+  const published = isProfileRoute(requestedRoute);
+  const editing = published || isReviewRoute(requestedRoute);
+  const route = (published ? requestedRoute === '/profile/edit' ? '/registration/photos' : requestedRoute.replace('/profile/', '/registration/') : editing ? requestedRoute.replace('/review/', '/') : requestedRoute) as DraftRoute;
+  const backTarget: Route = published ? requestedRoute === '/profile/music' ? '/profile/edit' : '/profile' : '/registration/preview';
   const api = actions.api;
   const lifetime = new AbortController();
   const footer = el('div', 'registration-footer');
@@ -92,7 +96,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
     clearView();
     const bar = el('div', 'step');
     const previous = button('', back ?? (() => editing
-      ? leave('/registration/preview')
+      ? leave(backTarget)
       : actions.navigate(steps[steps.indexOf(route) - 1] ?? '/welcome')), 'tool');
     previous.setAttribute('aria-label', 'Назад');
     previous.append(icon('back'));
@@ -102,7 +106,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
     progress.setAttribute('aria-label', 'Прогресс регистрации');
     bar.append(previous, editing ? el('span', 'review-heading', 'Редактирование') : progress);
     page.append(bar);
-    if (editing) {
+    if (editing && !published) {
       const tabs = el('div', 'review-tabs');
       const labels = ['Анкета', 'Фото', 'Музыка', 'Поиск'];
       reviewRoutes.forEach((target, i) => {
@@ -168,7 +172,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
   }
 
   function advance(next: Route) {
-    return actions.advance(editing && next !== '/feed' ? '/registration/preview' : next, lifetime.signal);
+    return actions.advance(published ? backTarget : editing && next !== '/feed' ? '/registration/preview' : next, lifetime.signal);
   }
 
   function done(label: string, handler: () => void) {
@@ -208,7 +212,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         row.append(icon(symbol), label, icon('next'));
         methods.append(row);
       }
-      method('Яндекс Музыка', 'Импорт по ссылке · пока недоступен', 'link', yandex);
+      method('Яндекс Музыка', 'По ссылке на открытый плейлист', 'link', () => yandex(saved));
       method('Выбрать исполнителей', 'Вручную, от 1 до 50', 'notes', () => manual(saved));
       const note = el('p', 'privacy', 'В анкете не будет полного плейлиста');
       note.prepend(icon('lock'));
@@ -217,28 +221,85 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       const initial = initialMusicView;
       initialMusicView = undefined;
       if (initial === 'manual') manual(saved);
-      else if (initial === 'yandex') yandex();
+      else if (initial === 'yandex') yandex(saved);
     }, music);
   }
 
-  function yandex() {
+  function yandex(saved: MusicProfile | null) {
     shell('Яндекс Музыка', music);
     page.classList.add('music');
-    page.append(el('p', '', 'Импорт будет работать по ссылке на публичный плейлист. Сейчас сервер ещё не поддерживает этот способ.'));
+    const request = api.music.yandex;
     const input = el('input');
     input.type = 'url';
+    input.autocomplete = 'off';
+    input.maxLength = 2048;
     input.placeholder = 'https://music.yandex.ru/…';
-    input.disabled = true;
-    page.append(field('Ссылка на плейлист', input),
-      el('p', 'demo', 'Пока можно заполнить музыкальный профиль через поиск исполнителей.'));
-    done('Выбрать исполнителей', () => {
-      shell('Исполнители', music);
-      void load(api.music.get, manual, music);
+    input.disabled = !request;
+    const summary = el('section','profile-music');
+    summary.hidden = true;
+    summary.setAttribute('aria-live','polite');
+    let preview: YandexResult | undefined;
+    let uncertain = false;
+    const manualButton = button('Выбрать исполнителей вручную',()=>manual(saved),'text-button');
+    page.append(el('p','', request ? 'Скопируй прямую ссылку на открытый плейлист. Вход в Яндекс не нужен.' :
+      'В автономном демо импорт отключён. Открой приложение через Telegram.'),
+      field('Ссылка на плейлист',input),summary,manualButton);
+    function reset() {
+      preview = undefined;
+      summary.hidden = true;
+      summary.replaceChildren();
+      action.textContent = 'Проверить плейлист';
+      action.disabled = !request || !input.value.trim();
+    }
+    const action = done('Проверить плейлист',()=>{
+      if (uncertain) { music(); return; }
+      const url = playlistLink(input.value);
+      if (!url || !request) {
+        message.textContent = 'Вставь прямую ссылку вида music.yandex.ru/playlists/… или /users/…/playlists/…';
+        return;
+      }
+      const expected = preview?.preview_id;
+      void run(async()=>{
+        action.textContent = expected ? 'Сохраняем…' : 'Проверяем…';
+        let confirmed = false;
+        try {
+          const result = checkImport(await request(url,expected),expected);
+          if (!active()) return;
+          if (expected) {
+            confirmed = true;
+            await advance('/registration/personal');
+            return;
+          }
+          preview = result;
+          summary.hidden = false;
+          summary.replaceChildren(
+            el('h2','','Уникальных треков · '+result.unique_tracks),
+            el('p','form-note','Повторов · '+result.duplicate_tracks+' · Совместных треков · '+result.collaborations),
+            el('p','','Исполнителей в каталоге · '+Object.keys(result.artist_counts).length),
+            el('p','form-note','Участий исполнителей распознано · '+result.known_tracks+' из '+result.total_tracks),
+            el('p','form-note', saved ? 'Новая библиотека заменит текущую. При изменении состава или весов исполнителей дизлайки сбросятся.' :
+              'В анкете не будет полного плейлиста.'));
+          action.textContent = saved ? 'Заменить библиотеку' : 'Сохранить библиотеку';
+          summary.scrollIntoView({block:'nearest'});
+        } catch(e) {
+          if (!active()) return;
+          if (e instanceof ApiError && (e.status===401 || e.status===403)) { report(e); return; }
+          reset();
+          if (confirmed || (expected && (!(e instanceof ApiError) || e.status>=500))) {
+            uncertain = true;
+            message.textContent = confirmed ? 'Библиотека сохранена. Обнови данные.' :
+              'Ответ не получен. Проверь сохранённую библиотеку перед повтором.';
+            action.textContent = 'Проверить сохранённые данные';
+          } else message.textContent = importError(e);
+        }
+      },()=>{ if (uncertain) { input.disabled=true; manualButton.disabled=true; } });
     });
+    input.oninput = reset;
+    reset();
   }
 
   function manual(saved: MusicProfile | null) {
-    shell('Исполнители', editing ? () => leave('/registration/preview') : music);
+    shell('Исполнители', editing ? () => leave(backTarget) : music);
     page.classList.add('music', 'manual');
     const replacingImport = saved !== null && saved.total_tracks !== null;
     const selected = new Map<number, NamedItem>(
@@ -614,6 +675,125 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
     }, photos);
   }
 
+  function activeProfile() {
+    shell('Редактировать анкету');
+    void load(() => Promise.all([api.profile.get(), api.music.get()]), ([profile, savedMusic]) => {
+      const original = [...profile.photos].sort((a,b)=>a.position-b.position).map(p=>p.id);
+      let order = [...original];
+      const files = new Map<number, File>();
+      let nextKey = -1;
+      let stale = false;
+      let images = new AbortController();
+      cleanup.push(()=>images.abort());
+      const grid = el('div','photo-grid');
+      const input = el('input','file-input'); input.type='file'; input.accept='image/*'; input.multiple=true;
+      input.setAttribute('aria-label','Добавить фото');
+      const name = el('input'); name.value=profile.name??''; name.maxLength=50; name.autocomplete='given-name';
+      const date = el('input'); date.type='date'; date.value=profile.birth_date??''; date.disabled=true;
+      const gender=genderPicker<Gender>('Пол',[[1,'Мужской'],[2,'Женский']],profile.gender);
+      const city=cityPicker('Город',profile.city_id && profile.city_name?{id:profile.city_id,name:profile.city_name}:null);
+      const description=el('textarea'); description.value=profile.description; description.maxLength=2000; description.rows=4;
+      const form=el('div','registration-form');
+      form.append(field('Имя',name),field('Дата рождения',date),
+        el('p','form-note','Изменение даты рождения после публикации пока недоступно.'),gender.group,city.wrap,field('О себе',description));
+      const musicCard=el('div','profile-music');
+      musicCard.append(el('h2','','Музыкальная библиотека'),
+        el('p','form-note',savedMusic ? (savedMusic.total_tracks===null?'Ручной выбор':'Импорт плейлиста')+' · исполнителей: '+savedMusic.artists.length+
+          (savedMusic.total_tracks!==null?' · участий исполнителей: '+savedMusic.total_tracks:'') : 'Музыкальный профиль не заполнен.'),
+        button('Изменить музыкальную библиотеку',()=>leave('/profile/music'),'secondary'));
+      const reload=button('Проверить сохранённые данные',()=>leave('/profile/edit'),'secondary'); reload.hidden=true;
+      function mediaChanged(){return order.length!==original.length || order.some((id,i)=>id!==original[i]);}
+      changed=()=>mediaChanged() || name.value.trim()!==(profile.name??'') ||
+        gender.get()!==profile.gender || (city.get()?.id??null)!==profile.city_id || description.value!==profile.description;
+      const save=done('Сохранить изменения',()=>{
+        if(stale || !order.length)return;
+        const data=personalData(name.value,date.value,gender.get(),city.get());
+        if(data.error!==undefined){message.textContent=data.error;return;}
+        if([...description.value].length>2000){message.textContent='Описание: не больше 2000 символов.';return;}
+        const patch=profilePatch(profile,{...data.value,description:description.value});
+        void run(async()=>{
+          let writing=false;
+          try {
+            if(mediaChanged()){
+              // Проверяем текущую версию списка до любых операций.
+              const current=await api.profile.get();
+              const serverIds=[...current.photos].sort((a,b)=>a.position-b.position).map(p=>p.id);
+              if(serverIds.join(',')!==original.join(',')){stale=true;message.textContent='Фотографии изменились. Проверь сохранённые данные.';return;}
+              const prepared=new Map<number,File>();
+              for(const [key,file] of files) {
+                try { prepared.set(key,await preparePhoto(file)); }
+                catch(error){message.textContent=error instanceof Error?error.message:'Не удалось подготовить фото.';return;}
+              }
+              const ids=new Map<number,number>();
+              for(const op of planPhotos(original,order)){
+                if(lifetime.signal.aborted)return;
+                writing=true;
+                if(op.kind==='remove') await api.media.remove(op.id);
+                else {
+                  const uploaded=await api.media.upload(prepared.get(op.key)!);
+                  if(!Number.isSafeInteger(uploaded.id)||uploaded.id<=0)throw new Error('Invalid photo ID');
+                  ids.set(op.key,uploaded.id);
+                }
+              }
+              if(lifetime.signal.aborted)return;
+              writing=true;
+              await api.media.order(order.map(id=>id>0?id:ids.get(id)!));
+            }
+            if(lifetime.signal.aborted)return;
+            if(Object.keys(patch).length){writing=true;await api.profile.update(patch);}
+            await advance('/profile');
+          } catch(error) {
+            if(writing){stale=true;message.textContent='Часть изменений могла сохраниться. Проверь сохранённые данные перед повтором.';}
+            if(error instanceof ApiError && (error.status===401||error.status===403)){report(error);return;}
+            if(!writing)throw error;
+          }
+        },renderControls);
+      });
+      function renderControls(){
+        save.disabled=busy||stale||!order.length;
+        input.disabled=busy||stale||order.length>=MAX_PHOTOS;
+        reload.hidden=!stale;
+        if(stale){form.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLTextAreaElement>('input,button,textarea').forEach(control=>control.disabled=true);musicCard.querySelector('button')!.disabled=true;}
+        grid.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=busy||stale||b.dataset.boundary==='true');
+      }
+      function renderGrid(){
+        images.abort(); images=new AbortController(); grid.replaceChildren();
+        order.forEach((id,i)=>{
+          const tile=el('div','photo-tile'); const picture=el('div','photo-picture');
+          if(id>0)photoImage({id,position:i+1},picture,images.signal,()=>picture.classList.add('photo-unavailable'));
+          else {
+            const img=el('img');img.alt='Новое фото '+(i+1);
+            const url=URL.createObjectURL(files.get(id)!);images.signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true});
+            img.src=url;picture.append(img);
+          }
+          if(i===0)picture.append(el('span','main-photo','Главное'));
+          const tools=el('div','photo-tools');
+          for(const dir of [-1,1] as const){
+            const move=button(dir<0?'‹':'›',()=>{order=movePhoto(order,i,dir);renderGrid();},'photo-tool');
+            move.setAttribute('aria-label','Переместить фото '+(i+1)+(dir<0?' раньше':' позже'));
+            move.dataset.boundary=String(i+dir<0||i+dir>=order.length);tools.append(move);
+          }
+          const remove=button('×',()=>{order=order.filter(k=>k!==id);files.delete(id);renderGrid();},'photo-tool remove-photo');
+          remove.setAttribute('aria-label','Удалить фото '+(i+1));
+          tools.append(remove);tile.append(picture,tools);grid.append(tile);
+        });
+        if(order.length<MAX_PHOTOS){
+          const add=button('Добавить фото',()=>input.click(),'photo-add');add.prepend(icon('add'));grid.append(add);
+        }
+        renderControls();
+      }
+      input.onchange=()=>{
+        const incoming=Array.from(input.files??[]);input.value='';
+        if(busy||stale||!incoming.length)return;
+        if(incoming.length>MAX_PHOTOS-order.length){message.textContent='Можно добавить ещё '+(MAX_PHOTOS-order.length)+' фото.';return;}
+        for(const file of incoming){const key=nextKey--;files.set(key,file);order.push(key);}
+        message.textContent='';renderGrid();
+      };
+      page.append(el('p','form-note','От 1 до 6 фотографий. Первое фото будет главным.'),grid,input,form,musicCard,reload);
+      renderGrid();
+    },activeProfile);
+  }
+
   function filters() {
     shell('Кого ты ищешь');
     void load(() => Promise.all([api.filters.get(), api.profile.get()]), ([saved, profile]) => {
@@ -740,7 +920,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
   switch (route) {
     case '/registration/music': music(); break;
     case '/registration/personal': personal(); break;
-    case '/registration/photos': photos(); break;
+    case '/registration/photos': published ? activeProfile() : photos(); break;
     case '/registration/filters': filters(); break;
     case '/registration/preview': preview(); break;
   }

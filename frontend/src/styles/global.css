@@ -419,3 +419,28 @@ progress { width: 100%; height: 6px; accent-color: var(--accent) }
 @media (max-height:620px) {
   .matches-page .feed-photo { height: clamp(140px,34dvh,220px) }
 }
+/* R1 — собственный профиль */
+.own-heading { flex:none }
+.own-page { padding-bottom:16px }
+.own-page .profile-preview .photo-gallery { height:clamp(200px,43dvh,410px) }
+.own-settings { display:grid; background:var(--surface); border-radius:17px; padding:0 12px; margin-top:18px }
+.own-setting { width:100%; min-height:68px; display:flex; text-align:left; align-items:center; gap:11px; padding:10px 0 }
+.own-setting + .own-setting { border-top:1px solid var(--line) }
+.own-setting > svg:first-child { color:var(--accent) }
+.own-setting > svg:last-child { width:16px; color:var(--muted) }
+.own-setting-label { flex:1; min-width:0; display:grid; gap:3px; overflow-wrap:anywhere }
+.own-setting-label strong { font-size:14px; font-weight:750 }
+.own-setting-label small { color:var(--muted); font-size:12px; font-weight:500 }
+.own-switch { flex:0 0 42px; height:25px; border-radius:20px; background:var(--line); position:relative }
+.own-switch::after { content:''; position:absolute; width:19px; height:19px; left:3px; top:3px; border-radius:50%; background:var(--muted) }
+.own-setting[aria-checked=true] .own-switch { background:var(--accent) }
+.own-setting[aria-checked=true] .own-switch::after { left:20px; background:var(--on) }
+.own-delete { color:#dc8790; font-size:14px; font-weight:700; margin-top:16px; width:100%; text-align:left; padding-inline:12px }
+.profile-music { border-radius:16px; padding:16px; background:var(--surface); margin:8px 0 18px; display:grid; gap:10px }
+.profile-music h2 { font-size:17px; margin:0 }
+.profile-music .secondary { border:1px solid var(--line); background:var(--bg); font-size:13px }
+.registration .field input:disabled { opacity:.7 }
+.music .profile-music[hidden] { display:none }
+.music .profile-music { margin-top:18px }
+.music .profile-music p { margin:0; font-size:14px }
+.music .profile-music h2 { overflow-wrap:anywhere }

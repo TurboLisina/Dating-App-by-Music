@@ -17,7 +17,7 @@ if (import.meta.env.DEV) {
     welcome: 'Приветствие', music: 'Твоя музыка', manual: 'Исполнители', yandex: 'Яндекс Музыка',
     editPersonal: 'Редактор анкеты', editPhotos: 'Редактор фото', editMusic: 'Редактор музыки', editFilters: 'Редактор поиска',
     personal: 'Личные данные', photos: 'Фотографии', filters: 'Настройки поиска', preview: 'Предпросмотр анкеты',
-    feed: 'Знакомства', feedEmpty: 'Пустая лента', feedError: 'Ошибка ленты', matches: 'Симпатии', matchesEmpty: 'Симпатии — пусто', matchesLong: 'Симпатии — длинный список', matchesPaused: 'Симпатии — пауза', profile: 'Профиль', paused: 'Пауза', blocked: 'Блокировка',
+    feed: 'Знакомства', feedEmpty: 'Пустая лента', feedError: 'Ошибка ленты', matches: 'Симпатии', matchesEmpty: 'Симпатии — пусто', matchesLong: 'Симпатии — длинный список', matchesPaused: 'Симпатии — пауза', profile: 'Профиль', profileEdit: 'Редактировать профиль', profileMusic: 'Музыка профиля', profileFilters: 'Фильтры профиля', profilePaused: 'Профиль на паузе', deleted: 'Профиль удалён', paused: 'Пауза', blocked: 'Блокировка',
     loading: 'Загрузка', offline: 'Нет сети', error: 'Ошибка сервера', components: 'Компоненты',
   };
   type View = keyof typeof views;
@@ -40,6 +40,7 @@ if (import.meta.env.DEV) {
     matches: ['/matches', 1, 'feed'],
     matchesEmpty: ['/matches', 1, 'feed'], matchesLong: ['/matches', 1, 'feed'], matchesPaused: ['/matches', 2, 'paused'],
     profile: ['/profile', 1, 'feed'],
+    profileEdit: ['/profile/edit',1,'feed'], profileMusic:['/profile/music',1,'feed'], profileFilters:['/profile/filters',1,'feed'], profilePaused:['/profile',2,'paused'],
     paused: ['/paused', 2, 'paused'],
     blocked: ['/blocked', 3, 'blocked'],
   };
@@ -63,6 +64,7 @@ if (import.meta.env.DEV) {
   const matchMemory = { scrollTop: 0 };
   let dispose: (() => void) | void;
   function go(path: Route) {
+    if(path==='/profile'){demo.sample();void demo.api.profile.setStatus(paused?2:1);}
     if (matchId(path) !== null) { show(paused ? 'matchesPaused' : 'matches', path); return; }
     const target = Object.entries(routes).find(([, v]) => v[0] === path);
     if (target) show(target[0] as View);
@@ -70,7 +72,7 @@ if (import.meta.env.DEV) {
   function show(view: View, override?: Route) {
     dispose?.();
     dispose = undefined;
-    if (view === 'matchesPaused') paused = true;
+    if (view === 'matchesPaused' || view === 'profilePaused') paused = true;
     if (view === 'paused' || view === 'feed' || view === 'feedEmpty' || view === 'feedError') paused = view === 'paused';
     select.value = view;
     frame.removeAttribute('aria-busy');
@@ -86,19 +88,22 @@ if (import.meta.env.DEV) {
       return;
     }
     const route = routes[view];
-    const onPause = paused && (view.startsWith('matches') || view === 'profile');
+    const onPause = paused && (view.startsWith('matches') || view.startsWith('profile'));
     const state: AppState = route
       ? { kind: 'ready', session: { userId: 1, status: onPause ? 2 : route[1], next_step: onPause ? 'paused' : route[2] } }
-      : { kind: view === 'loading' ? 'loading' : 'unavailable' };
+      : { kind: view === 'deleted' ? 'deleted' : view === 'loading' ? 'loading' : 'unavailable' };
     dispose = renderScreen(frame, state, override ?? route?.[0] ?? null, {
-      theme, retry: () => show(view),
-      resume: async () => show('feed'),
+      theme, retry: () => show(view==='deleted'?'welcome':view),
+      resume: async () => {await demo.api.profile.setStatus(1);show('feed');},
       navigate: go,
       feed: { api: demoFeed.api, navigate: go, accessChanged: () => show('error') },
       matches: { api: {matches:demoFeed.matchesApi, reactions:demoFeed.reactionsApi,
         media:{...demo.api.media,get:demoFeed.api.media.get}},
         memory:matchMemory, navigate:go, accessChanged:()=>show('error'),
         openContact:()=>{ window.alert('Демо: в Telegram здесь откроется диалог.'); } },
+      profile: {api:demo.api,theme,navigate:go,accessChanged:()=>show('error'),
+        setStatus:async status=>{await demo.api.profile.setStatus(status);paused=status===2;show(paused?'profilePaused':'profile');},
+        remove:async()=>{await demo.api.profile.remove();paused=false;show('deleted');}},
       registration: {
         api: demo.api, navigate: go, retry: () => show(view),
         advance: async (path, signal) => { if (!signal.aborted) go(path); },
@@ -117,7 +122,8 @@ if (import.meta.env.DEV) {
       demoFeed.resetMatches(select.value==='matchesEmpty'?'empty':select.value==='matchesLong'?'long':'normal');
       matchMemory.scrollTop=0;
     }
-    if (select.value === 'preview' || select.value.startsWith('edit')) demo.sample();
+    if (select.value === 'preview' || select.value.startsWith('edit')) {demo.sample();}
+    if(select.value.startsWith('profile')){demo.sample();paused=select.value==='profilePaused';void demo.api.profile.setStatus(paused?2:1);}
     show(select.value as View);
   };
   show('welcome');

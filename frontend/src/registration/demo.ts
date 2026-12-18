@@ -1,6 +1,7 @@
 import { ApiError } from '../api/client';
 import type { Filters, MusicProfile, NamedItem, OwnProfile, Photo, SavedFilters } from '../types/api';
 import type { RegistrationApi } from './screens';
+import type { Endpoints } from '../api/endpoints';
 import { ageAt } from './model';
 
 // Только для dev-предпросмотра, без сети и без записи в хранилище.
@@ -37,7 +38,7 @@ export function createDemoRegistration() {
   function arrange(ids: number[]) {
     profile.photos = ids.map((id, i) => ({ id, position: i + 1 }));
   }
-  const api: RegistrationApi = {
+  const api: RegistrationApi & {profile: Endpoints['profile']} = {
     music: {
       get: async () => structuredClone(music),
       search: async q => find(demoArtists, q),
@@ -45,6 +46,14 @@ export function createDemoRegistration() {
     },
     profile: {
       get: async () => structuredClone(profile),
+      setStatus: async status => {
+        profile.status=status;
+        return status===1?{status:1,next_step:'feed'}:{status:2,next_step:'paused'};
+      },
+      remove: async () => {
+        profile={id:1,status:0,telegram_username:'demo_user',name:null,birth_date:null,age:null,gender:null,city_id:null,city_name:null,description:'',favorite_tracks:[],photos:[]};
+        music=null; filters={preferred_gender:null,min_age:null,max_age:null,preferred_city_id:null};photos.clear();nextPhoto=1;
+      },
       update: async patch => {
         Object.assign(profile, patch);
         profile.age = profile.birth_date ? ageAt(profile.birth_date) : null;
@@ -66,6 +75,7 @@ export function createDemoRegistration() {
         return image;
       },
       remove: async id => {
+        if(profile.status!==0&&profile.photos.length===1)throw new ApiError(409,null);
         photos.delete(id);
         arrange(profile.photos.filter(p => p.id !== id).map(p => p.id));
       },
@@ -77,7 +87,7 @@ export function createDemoRegistration() {
       save: async (data: Filters) => { filters = { ...data }; return data; },
     },
     registration: {
-      get: async () => ({status: profile.status, next_step: profile.status===1?'feed':!music?'music':
+      get: async () => ({status: profile.status, next_step: profile.status===1?'feed':profile.status===2?'paused':!music?'music':
         !profile.name || !profile.birth_date || !profile.gender || !profile.city_id?'personal':
         !profile.photos.length?'photos':Object.values(filters).some(v=>v===null)?'filters':'preview'}),
       complete: async () => {

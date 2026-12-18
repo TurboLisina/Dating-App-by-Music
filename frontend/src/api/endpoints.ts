@@ -1,3 +1,4 @@
+import type { YandexResult } from '../registration/yandex';
 import type { ApiClient } from './client';
 import type {
   AuthResponse, Candidate, Filters, IdResponse, ImportPreview, ImportSaved,
@@ -49,6 +50,9 @@ export function createEndpoints(api: ApiClient) {
     },
 
     music: {
+      yandex: (url: string, previewId?: string) => api.json<YandexResult>('/music/import/yandex', {
+        method: 'POST', json: previewId === undefined ? { url } : { url, confirm: true, preview_id: previewId },
+      }),
       search: (q: string, signal?: AbortSignal) =>
         api.json<NamedItem[]>(`/music/artists?${searchQuery(q)}`, { signal }),
       select: (artist_ids: number[]) =>

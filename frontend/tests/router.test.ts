@@ -184,3 +184,12 @@ it('оставляет экран и ввод на месте при отмен�
   pop('/registration/preview');
   expect(render).toHaveBeenLastCalledWith(expect.objectContaining({kind:'ready'}),'/registration/preview');
 });
+
+it('редактор опубликованного профиля доступен только активным и на паузе',()=>{
+  for(const path of ['/profile/edit','/profile/music','/profile/filters']){
+    expect(resolveRoute(session(1,'feed'),path)).toBe(path);
+    expect(resolveRoute(session(2,'paused'),path)).toBe(path);
+    expect(resolveRoute(session(0,'preview'),path)).toBe('/registration/preview');
+    expect(resolveRoute(session(3,'blocked'),path)).toBe('/blocked');
+  }
+});

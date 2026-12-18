@@ -24,9 +24,14 @@ export function isReviewRoute(path: string): path is ReviewRoute {
   return reviewRoutes.some(route => route === path);
 }
 
+export const profileRoutes = ['/profile/edit','/profile/music','/profile/filters'] as const;
+export type ProfileRoute = typeof profileRoutes[number];
+export function isProfileRoute(path: string): path is ProfileRoute { return profileRoutes.some(route=>route===path); }
+
 export type Route =
   | typeof stepRoutes[RegistrationStep]
   | ReviewRoute
+  | ProfileRoute
   | '/welcome'
   | '/matches'
   | `/matches/${number}`
@@ -58,7 +63,7 @@ export function resolveRoute(session: Session, path: string): Route {
   }
 
   if (session.status === 1 || session.status === 2) {
-    if (path === '/matches' || path === '/profile') return path;
+    if (path === '/matches' || path === '/profile' || isProfileRoute(path)) return path;
     const id = matchId(path);
     if (id !== null) return `/matches/${id}`;
 
