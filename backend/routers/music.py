@@ -2,8 +2,6 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Lock
-from time import perf_counter
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from psycopg.types.json import Jsonb
@@ -23,30 +21,18 @@ MAX_TXT_SIZE = 5 * 1024 * 1024
 
 _engine = None
 _engine_lock = Lock()
-_worker_id = uuid4().hex[:12]
 
 
 @contextmanager
-def get_music_engine(*, timings=None):
+def get_music_engine():
     global _engine
 
-    waiting = perf_counter()
     with _engine_lock:
-        acquired = perf_counter()
-        cold = _engine is None
-        if cold:
+        if _engine is None:
             _engine = MusicEngine(
                 CATALOG_PATH.parent,
                 check_same_thread=False,
                 manifest_path=CATALOG_PATH.parent / "catalog_manifest.json"
-            )
-
-        if timings is not None:
-            timings.update(
-                worker=_worker_id,
-                cold=cold,
-                wait_ms=round((acquired - waiting) * 1000, 2),
-                init_ms=round((perf_counter() - acquired) * 1000, 2) if cold else 0
             )
 
         yield _engine
