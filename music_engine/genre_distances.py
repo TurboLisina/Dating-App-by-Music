@@ -135,19 +135,46 @@ def metadata(c):
     return result
 
 
-def lookup(c, genre_a, genre_b):
-    """Lookup by canonical genre keys. None means no path; unknown key raises KeyError."""
+def lookup(c, genre_a, genre_b, *,
+           index_cache=None, row_cache=None):
+
+    if index_cache is None:
+        index_cache = {}
+
+    if row_cache is None:
+        row_cache = {}
+
     indices = []
+
     for key in (genre_a, genre_b):
-        row = c.execute('SELECT idx FROM genre_index WHERE genre_key=?',(key,)).fetchone()
+        if key not in index_cache:
+            row = c.execute(
+                "SELECT idx FROM genre_index WHERE genre_key=?",
+                (key,)
+            ).fetchone()
+
+            if row is None:
+                raise KeyError(key)
+
+            index_cache[key] = row[0]
+
+        indices.append(index_cache[key])
+
+    a, b = indices
+
+    if a not in row_cache:
+        row = c.execute(
+            "SELECT distances FROM distance_rows WHERE idx=?",
+            (a,)
+        ).fetchone()
+
         if row is None:
-            raise KeyError(key)
-        indices.append(row[0])
-    a,b = indices
-    row = c.execute('SELECT distances FROM distance_rows WHERE idx=?',(a,)).fetchone()
-    if row is None:
-        raise ValueError('Matrix row missing')
-    val = struct.unpack_from('<H',row[0],2*b)[0]
+            raise ValueError("Matrix row missing")
+
+        row_cache[a] = row[0]
+
+    val = struct.unpack_from("<H", row_cache[a], 2 * b)[0]
+
     return None if val == UNREACHABLE else val / SCALE
 
 

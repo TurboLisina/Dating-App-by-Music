@@ -84,7 +84,22 @@ def optimal_transport(a, b, pair_similarity):
 
 
 def compare_genres(matrix_path, a, b):
-    """Сравнивает известные канонические ключи жанров с помощью утверждённой матрицы."""
+    """Сравнивает жанры с помощью утверждённой матрицы."""
+
+    index_cache = {}
+    row_cache = {}
+
     with closing(readonly(matrix_path)) as db:
         metadata(db)
-        return optimal_transport(a, b, lambda g, h: similarity(lookup(db, g, h)))
+
+        return optimal_transport(
+            a,
+            b,
+            lambda g, h: similarity(
+                lookup(
+                    db, g, h,
+                    index_cache=index_cache,
+                    row_cache=row_cache
+                )
+            )
+        )
