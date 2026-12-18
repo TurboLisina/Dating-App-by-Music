@@ -59,12 +59,55 @@ class CompatibilityResult:
     catalog_version: str
     algorithm_version: str = ALGORITHM_VERSION
 
+def read_catalog_manifest(manifest_path, paths):
+    manifest = json.loads(
+        Path(manifest_path).read_text(encoding="utf-8")
+    )
+
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("format_version") != 1
+        or manifest.get("algorithm_version") != ALGORITHM_VERSION
+    ):
+        raise ValueError("Invalid catalog manifest")
+
+    hashes = manifest.get("files")
+
+    if (
+        not isinstance(hashes, dict)
+        or set(hashes) != {p.name for p in paths}
+    ):
+        raise ValueError("Catalog manifest file list mismatch")
+
+    for key in ("catalog_id", "catalog_version"):
+        value = manifest.get(key)
+
+        if (
+            not isinstance(value, str)
+            or len(value) != 64
+            or any(c not in "0123456789abcdef" for c in value)
+        ):
+            raise ValueError("Invalid catalog identifier")
+
+    for path in paths:
+        for suffix in ("-wal", "-journal"):
+            if Path(str(path) + suffix).exists():
+                raise ValueError(f"Active SQLite journal: {path.name}")
+
+        with path.open("rb") as file:
+            actual = hashlib.file_digest(file, "sha256").hexdigest()
+
+        if actual != hashes[path.name]:
+            raise ValueError(f"Catalog file changed: {path.name}")
+
+    return manifest
 
 class MusicEngine:
     def __init__(
     self, data_dir=".", *,
     graph=None, index=None, genres=None, matrix=None,
-    check_same_thread=True
+    check_same_thread=True,
+    manifest_path=None
     ):
         root = Path(data_dir)
         paths = tuple(Path(p) if p is not None else root / n for p, n in zip(
@@ -75,6 +118,10 @@ class MusicEngine:
         for p in paths:
             if not p.is_file():
                 raise FileNotFoundError(p)
+        manifest = (
+            read_catalog_manifest(manifest_path, paths)
+            if manifest_path is not None else None
+        )
         self._stack = ExitStack()
         self._closed = False
         try:
@@ -95,10 +142,20 @@ class MusicEngine:
                 raise ValueError('Incomplete genre matrix')
             if matrix_db.execute('SELECT idx FROM distance_rows ORDER BY idx').fetchall() != [(i,) for i in range(n)]:
                 raise ValueError('Genre matrix rows mismatch')
-            self._model = MusicModel(graph_db, index_db, genre_db, paths[3])
+            self._model = MusicModel(
+                graph_db,
+                index_db,
+                genre_db,
+                paths[3],
+                verified_graph=manifest is not None
+            )
             keys = {k for k,_ in nodes}
             if any(g not in keys for _,g,_ in self._model.assignment_rows):
                 raise ValueError('Unknown genre in artist assignments')
+            if manifest is not None:
+                self.catalog_id = manifest["catalog_id"]
+                self.catalog_version = manifest["catalog_version"]
+                return
             # Версия идентификатора каталога не зависит от рёбер графа и жанров: сохранённые профили
             # остаются действительными после обновления тегов, но не после изменения ID или имён.
             identity = hashlib.sha256()

@@ -56,51 +56,99 @@ def normalize_counts(counts):
 
 
 class MusicModel:
-    def __init__(self, graph, index, genres, matrix):
+    def __init__(self, graph, index, genres, matrix, *, verified_graph=False):
         self.matrix = matrix
         self.names = {}
         self.ids = {}
         self.tags = defaultdict(list)
         self.index = index
         self._distance_cache = OrderedDict()
-        digest = hashlib.sha256()
+
+        digest = None if verified_graph else hashlib.sha256()
+
         for aid, name, norm in graph.execute(
-                'SELECT id,name,normalized_name FROM artists ORDER BY id'):
+            'SELECT id,name,normalized_name FROM artists ORDER BY id'
+        ):
             if norm in self.ids:
                 raise ValueError('Duplicate graph name')
+
             self.ids[norm] = aid
             self.names[aid] = name
-            digest.update((json.dumps([aid, norm], ensure_ascii=False) + '\n').encode())
-        for a, b in graph.execute('SELECT src,dst FROM edges ORDER BY src,dst'):
-            digest.update(f'{a}:{b}\n'.encode())
-        meta = {k: json.loads(v) for k, v in index.execute('SELECT key,value FROM metadata')}
-        if meta.get('depth') != 3 or meta.get('graph_sha256') != digest.hexdigest():
+
+            if digest is not None:
+                digest.update(
+                    (json.dumps([aid, norm], ensure_ascii=False) + '\n').encode()
+                )
+
+        if digest is not None:
+            for a, b in graph.execute(
+                'SELECT src,dst FROM edges ORDER BY src,dst'
+            ):
+                digest.update(f'{a}:{b}\n'.encode())
+
+        meta = {
+            k: json.loads(v)
+            for k, v in index.execute('SELECT key,value FROM metadata')
+        }
+
+        if (
+            meta.get('depth') != 3
+            or (
+                digest is not None
+                and meta.get('graph_sha256') != digest.hexdigest()
+            )
+        ):
             raise ValueError('Artist index is stale or incompatible')
+
         expected_map = set()
         expected_tags = set()
+
         for src, sid, name in genres.execute(
-                'SELECT source,artist_id,artist_name FROM artist_jobs'):
+            'SELECT source,artist_id,artist_name FROM artist_jobs'
+        ):
             aid = self.ids.get(name.strip().lower())
+
             if aid is None:
                 raise ValueError('Unmapped artist in genre database')
+
             expected_map.add((src, sid, aid))
-        actual_map = set(index.execute('SELECT source,source_artist_id,artist_id FROM artist_map'))
+
+        actual_map = set(index.execute(
+            'SELECT source,source_artist_id,artist_id FROM artist_map'
+        ))
+
         if len({a for _, _, a in expected_map}) != len(expected_map):
-            raise ValueError("Duplicate mapped artist")
+            raise ValueError('Duplicate mapped artist')
+
         if expected_map != actual_map:
             raise ValueError('Artist mapping changed: rebuild index')
-        source_to_id = {(s, i): a for s, i, a in expected_map}
+
+        source_to_id = {
+            (s, i): a for s, i, a in expected_map
+        }
+
         for s, i, g, rank in genres.execute(
-                'SELECT source,artist_id,genre_key,rank FROM artist_genres'):
+            'SELECT source,artist_id,genre_key,rank FROM artist_genres'
+        ):
             expected_tags.add((source_to_id[s, i], g, rank))
-        actual_tags = set(index.execute('SELECT artist_id,genre_key,rank FROM artist_genres'))
+
+        actual_tags = set(index.execute(
+            'SELECT artist_id,genre_key,rank FROM artist_genres'
+        ))
+
         if expected_tags != actual_tags:
             raise ValueError('Genre assignments changed: rebuild index')
-        for aid, g, rank in sorted(actual_tags, key=lambda x: (x[0], x[2])):
+
+        for aid, g, rank in sorted(
+            actual_tags, key=lambda x: (x[0], x[2])
+        ):
             self.tags[aid].append(g)
-        self.graph_digest = digest.hexdigest()
+
+        self.graph_digest = meta['graph_sha256']
         self.assignment_rows = tuple(sorted(actual_tags))
-        self.coverage = dict(index.execute('SELECT src,missing_expanded FROM bfs_coverage'))
+        self.coverage = dict(index.execute(
+            'SELECT src,missing_expanded FROM bfs_coverage'
+        ))
 
     def import_counts(self, counts):
         known = defaultdict(int)

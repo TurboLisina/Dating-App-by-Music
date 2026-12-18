@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "algorithm_version": "dam-1.0",
+  "catalog_id": "f38bbbe164c7239eee9008a76b21c0bc3cddd5e482f2358019a79ca09752d1af",
+  "catalog_version": "5d01f33a87dc4a128b274ed886ed7cd57534d1db3654ea2c7af710ab4f169d14",
+  "files": {
+    "dam_music.sqlite": "bb4d7326d4cd64cc2511ef4b5226b989f28a502fc2066c21ce1ea20935d48c0a",
+    "dam_artist_distances.sqlite": "d05ea0b2905d158dce11175ff76769305adaa44dd7386503e2dde15098cbbd8f",
+    "dam_genres.sqlite": "0bb8873d57e1b9acd082f75334d4cfcc515baa71510c8d31b1eef4031ddeee8c",
+    "dam_genre_distances.sqlite": "6d34e4331541404ad8b626abe1cf39a3c2eedb8b488026dbba7f396cf06a5cb3"
+  }
+}

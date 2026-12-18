@@ -31,7 +31,8 @@ def get_music_engine():
         if _engine is None:
             _engine = MusicEngine(
                 CATALOG_PATH.parent,
-                check_same_thread=False
+                check_same_thread=False,
+                manifest_path=CATALOG_PATH.parent / "catalog_manifest.json"
             )
 
         yield _engine
