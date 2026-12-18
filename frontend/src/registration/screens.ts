@@ -213,7 +213,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         methods.append(row);
       }
       if (api.music.exportify) method('Spotify', 'CSV-файл из Exportify', 'notes', () => playlist(saved, true));
-      method('Яндекс Музыка', 'По ссылке на открытый плейлист', 'link', () => playlist(saved));
+      method('Яндекс Музыка (в разработке)', 'По ссылке на открытый плейлист', 'link', () => playlist(saved));
       method('Выбрать исполнителей', 'Вручную, от 1 до 50', 'notes', () => manual(saved));
       const note = el('p', 'privacy', 'В анкете не будет полного плейлиста');
       note.prepend(icon('lock'));
