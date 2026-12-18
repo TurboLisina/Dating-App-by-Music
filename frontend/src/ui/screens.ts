@@ -1,6 +1,7 @@
 import type { Route } from '../router';
 import type { AppState } from '../store';
 import type { ThemeController } from '../utils/theme';
+import { mountRegistration, type RegistrationActions } from '../registration/screens';
 import { bottomNav, el, header, intro, pausedView, statusView, themePicker } from './components';
 
 export interface ScreenActions {
@@ -8,6 +9,7 @@ export interface ScreenActions {
   retry: () => void;
   theme: ThemeController;
   resume?: () => Promise<void>;
+  registration?: RegistrationActions;
 }
 
 const titles = {
@@ -67,12 +69,10 @@ export function renderScreen(
     const feed = route === '/feed';
     page.append(header(feed ? 'Знакомства' : 'Симпатии'), el('p', '', 'Раздел пока не подключён.'));
   } else {
-    const steps = Object.keys(titles);
-    const progress = el('progress');
-    progress.max = steps.length;
-    progress.value = steps.indexOf(route) + 1;
-    progress.setAttribute('aria-label', 'Прогресс регистрации');
-    page.append(progress, header(titles[route]), el('p', '', 'Форма пока не подключена.'));
+    if (actions.registration) {
+      return mountRegistration(root, page, route, actions.registration);
+    }
+    page.append(header(titles[route]), el('p', '', 'Не удалось открыть регистрацию.'));
   }
   if (state.session.status === 1 || state.session.status === 2) {
     root.append(bottomNav(route, state.session.status === 2, actions.navigate));

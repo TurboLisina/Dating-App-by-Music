@@ -34,6 +34,17 @@ function isStatus(value: unknown): value is UserStatus {
   return value === 0 || value === 1 || value === 2 || value === 3;
 }
 
+export function validateRegistration(registration: RegistrationState): RegistrationState {
+  if (
+    !registration ||
+    !isStatus(registration.status) ||
+    !steps[registration.status].includes(registration.next_step)
+  ) {
+    throw new ApiProtocolError();
+  }
+  return registration;
+}
+
 export async function startSession(
   initData: string,
   api: SessionApi,
@@ -54,15 +65,7 @@ export async function startSession(
       throw new ApiProtocolError();
     }
 
-    const registration = await api.registration.get();
-
-    if (
-      !registration ||
-      !isStatus(registration.status) ||
-      !steps[registration.status].includes(registration.next_step)
-    ) {
-      throw new ApiProtocolError();
-    }
+    const registration = validateRegistration(await api.registration.get());
 
     // Состояние из /registration актуальнее ответа /auth.
     return {

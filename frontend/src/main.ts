@@ -1,8 +1,8 @@
 import './styles/global.css';
 import { createApiClient } from './api/client';
 import { createEndpoints } from './api/endpoints';
-import { startSession } from './auth/session';
-import { createRouter } from './router';
+import { startSession, validateRegistration } from './auth/session';
+import { createRouter, type Route } from './router';
 import { createStore } from './store';
 import { getTelegramWebApp } from './telegram';
 import { createThemeController } from './utils/theme';
@@ -34,14 +34,35 @@ if (!app) {
 const api = createEndpoints(createApiClient(() => initData));
 const store = createStore();
 
+let disposeScreen: (() => void) | void;
 const router = createRouter(store, (state, route) => {
-  renderScreen(app, state, route, {
+  disposeScreen?.();
+  disposeScreen = renderScreen(app, state, route, {
     navigate: path => router.navigate(path),
     retry: () => void launch(),
     resume: resumeDating,
     theme,
+    registration: {
+      api,
+      advance: advanceRegistration,
+      navigate: path => router.navigate(path),
+      retry: () => void launch(),
+      accessChanged: status => {
+        if (status === 401) store.set({ kind: 'unauthorized' });
+        else void launch();
+      },
+    },
   }, navigator.onLine);
 });
+
+async function advanceRegistration(next: Route, signal: AbortSignal) {
+  const registration = validateRegistration(await api.registration.get());
+  if (signal.aborted) return;
+  const current = store.get();
+  if (current.kind !== 'ready') return;
+  store.set({ kind: 'ready', session: { userId: current.session.userId, ...registration } });
+  router.navigate(next);
+}
 
 async function resumeDating() {
   const current = store.get();

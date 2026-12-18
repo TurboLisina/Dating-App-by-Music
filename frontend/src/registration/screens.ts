@@ -1,0 +1,658 @@
+import { ApiError } from '../api/client';
+import type { Endpoints } from '../api/endpoints';
+import type { Route } from '../router';
+import type { Gender, MusicProfile, NamedItem, Photo, PreferredGender } from '../types/api';
+import { artistAvatar, button, el, field, header, icon } from '../ui/components';
+import {
+  filterData, latestBirthDate, MAX_ARTISTS, MAX_PHOTOS, movePhoto,
+  personalData, photoError, requestMessage, toggleArtist,
+} from './model';
+import { latestSearch } from './search';
+
+export interface RegistrationApi {
+  music: Pick<Endpoints['music'], 'get' | 'search' | 'select'>;
+  profile: Pick<Endpoints['profile'], 'get' | 'update'>;
+  media: Endpoints['media'];
+  filters: Endpoints['filters'];
+  cities: Endpoints['cities'];
+  registration: Pick<Endpoints['registration'], 'complete'>;
+}
+export interface RegistrationActions {
+  api: RegistrationApi;
+  navigate: (route: Route) => void;
+  advance: (route: Route, signal: AbortSignal) => Promise<void>;
+  accessChanged: (status: 401 | 403) => void;
+  retry: () => void;
+  // Передаётся только автономным предпросмотром.
+  demoArtists?: NamedItem[];
+  demoMusicView?: 'manual' | 'yandex';
+}
+
+type DraftRoute = '/registration/music' | '/registration/personal' | '/registration/photos' |
+  '/registration/filters' | '/registration/preview';
+
+const steps: DraftRoute[] = [
+  '/registration/music', '/registration/personal', '/registration/photos',
+  '/registration/filters', '/registration/preview',
+];
+
+export function mountRegistration(root: HTMLElement, page: HTMLElement, route: DraftRoute, actions: RegistrationActions) {
+  const api = actions.api;
+  const lifetime = new AbortController();
+  const footer = el('div', 'registration-footer');
+  const message = el('p', 'form-message');
+  message.setAttribute('role', 'status');
+  root.append(footer);
+  let cleanup: (() => void)[] = [];
+  let generation = 0;
+  let busy = false;
+  let initialMusicView = actions.demoMusicView;
+
+  function active(version = generation) {
+    return !lifetime.signal.aborted && version === generation;
+  }
+
+  function clearView() {
+    generation++;
+    cleanup.splice(0).forEach(dispose => dispose());
+    page.replaceChildren();
+    page.className = 'page registration';
+    page.scrollTop = 0;
+    footer.replaceChildren(message);
+    message.textContent = '';
+  }
+
+  function shell(title: string, back?: () => void) {
+    clearView();
+    const bar = el('div', 'step');
+    const previous = button('', back ?? (() => actions.navigate(steps[steps.indexOf(route) - 1] ?? '/welcome')), 'tool');
+    previous.setAttribute('aria-label', 'Назад');
+    previous.append(icon('back'));
+    const progress = el('progress');
+    progress.max = steps.length;
+    progress.value = steps.indexOf(route) + 1;
+    progress.setAttribute('aria-label', 'Прогресс регистрации');
+    bar.append(previous, progress);
+    page.append(bar, header(title));
+  }
+
+  // После изменения поля устаревшая ошибка валидации не должна оставаться над кнопкой.
+  page.addEventListener('input', () => { if (!busy) message.textContent = ''; }, { signal: lifetime.signal });
+
+  function report(error: unknown) {
+    if (!active()) return;
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      actions.accessChanged(error.status);
+      return;
+    }
+    message.textContent = requestMessage(error);
+  }
+
+  async function load<T>(get: () => Promise<T>, show: (value: T) => void, retry: () => void) {
+    const version = generation;
+    const loading = el('p', 'form-loading', 'Загрузка…');
+    loading.setAttribute('role', 'status');
+    page.append(loading);
+    try {
+      const value = await get();
+      if (active(version)) { loading.remove(); show(value); }
+    } catch (error) {
+      if (!active(version)) return;
+      loading.remove();
+      report(error);
+      if (active(version)) footer.append(button('Повторить попытку', retry));
+    }
+  }
+
+  async function run(work: () => Promise<void>, after?: () => void) {
+    if (busy || !active()) return;
+    const version = generation;
+    busy = true;
+    message.textContent = '';
+    const controls = Array.from(root.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+      'button, input, textarea, select',
+    )).filter(control => !control.disabled);
+    controls.forEach(control => { control.disabled = true; });
+    root.setAttribute('aria-busy', 'true');
+    try {
+      await work();
+    } catch (error) {
+      if (active(version)) report(error);
+    } finally {
+      busy = false;
+      if (active(version)) {
+        controls.forEach(control => { control.disabled = false; });
+        root.setAttribute('aria-busy', 'false');
+        after?.();
+      }
+    }
+  }
+
+  function advance(next: Route) {
+    return actions.advance(next, lifetime.signal);
+  }
+
+  function done(label: string, handler: () => void) {
+    const action = button(label, handler);
+    footer.append(action);
+    return action;
+  }
+
+  function searchBox(placeholder: string) {
+    const wrap = el('label', 'search');
+    const input = el('input');
+    input.type = 'search';
+    input.maxLength = 100;
+    input.autocomplete = 'off';
+    input.placeholder = placeholder;
+    input.setAttribute('aria-label', placeholder);
+    wrap.append(icon('search'), input);
+    return { wrap, input };
+  }
+
+  function music() {
+    shell('Твоя музыка');
+    page.classList.add('music');
+    void load(api.music.get, saved => {
+      page.append(el('p', '', 'Выбери один способ, чтобы мы нашли людей с похожим музыкальным вкусом.'));
+      if (saved?.artists.length) {
+        const card = el('div', 'saved-music');
+        card.append(icon('check'), el('span', '', 'Музыкальный профиль сохранён'),
+          el('small', '', 'Исполнителей: ' + saved.artists.length));
+        page.append(card);
+      }
+      const methods = el('div', 'methods');
+      function method(title: string, detail: string, symbol: 'link' | 'notes', click: () => void) {
+        const row = button('', click, 'method');
+        const label = el('span', '', title);
+        label.append(el('small', '', detail));
+        row.append(icon(symbol), label, icon('next'));
+        methods.append(row);
+      }
+      method('Яндекс Музыка', 'Импорт по ссылке · пока недоступен', 'link', yandex);
+      method('Выбрать исполнителей', 'Вручную, от 1 до 50', 'notes', () => manual(saved));
+      const note = el('p', 'privacy', 'В анкете не будет полного плейлиста');
+      note.prepend(icon('lock'));
+      page.append(methods, note);
+      if (saved?.artists.length) done('Продолжить', () => void run(() => advance('/registration/personal')));
+      const initial = initialMusicView;
+      initialMusicView = undefined;
+      if (initial === 'manual') manual(saved);
+      else if (initial === 'yandex') yandex();
+    }, music);
+  }
+
+  function yandex() {
+    shell('Яндекс Музыка', music);
+    page.classList.add('music');
+    page.append(el('p', '', 'Импорт будет работать по ссылке на публичный плейлист. Сейчас сервер ещё не поддерживает этот способ.'));
+    const input = el('input');
+    input.type = 'url';
+    input.placeholder = 'https://music.yandex.ru/…';
+    input.disabled = true;
+    page.append(field('Ссылка на плейлист', input),
+      el('p', 'demo', 'Пока можно заполнить музыкальный профиль через поиск исполнителей.'));
+    done('Выбрать исполнителей', () => {
+      shell('Исполнители', music);
+      void load(api.music.get, manual, music);
+    });
+  }
+
+  function manual(saved: MusicProfile | null) {
+    shell('Исполнители', music);
+    page.classList.add('music', 'manual');
+    const replacingImport = saved !== null && saved.total_tracks !== null;
+    const selected = new Map<number, NamedItem>(
+      replacingImport ? [] : (saved?.artists ?? []).map(artist => [artist.id, artist]),
+    );
+    const { wrap, input } = searchBox('Найти исполнителя');
+    const list = el('div', 'artist-list');
+    const count = el('strong');
+    count.setAttribute('aria-live', 'polite');
+    const bars = el('div', 'bars');
+    bars.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < MAX_ARTISTS; i++) bars.append(el('i'));
+    const meter = el('div', 'meter');
+    meter.append(el('span', '', 'Выбрано'), count, bars);
+    let only = false;
+    let results: NamedItem[] = actions.demoArtists ?? [];
+    let listNote = '';
+    const search = latestSearch(api.music.search, items => {
+      results = items;
+      listNote = items.length ? '' : 'Ничего не найдено.';
+      renderList();
+    }, error => {
+      results = [];
+      listNote = 'Поиск недоступен. Повтори запрос.';
+      report(error);
+      renderList();
+    });
+    cleanup.push(search.cancel);
+    const filter = button('', () => {
+      only = !only;
+      input.value = '';
+      search.cancel();
+      results = actions.demoArtists ?? [];
+      listNote = '';
+      renderList();
+    }, 'filter');
+    const save = done(replacingImport ? 'Заменить профиль' : 'Продолжить', () => {
+      if (!selected.size || selected.size > MAX_ARTISTS) return;
+      void run(async () => {
+        await api.music.select([...selected.keys()]);
+        await advance('/registration/personal');
+      }, renderList);
+    });
+
+    function renderList() {
+      if (!active()) return;
+      count.textContent = selected.size + ' / ' + MAX_ARTISTS;
+      Array.from(bars.children).forEach((bar, i) => bar.classList.toggle('lit', i < selected.size));
+      save.disabled = busy || !selected.size || selected.size > MAX_ARTISTS;
+      if (!selected.size) only = false;
+      filter.disabled = busy || !selected.size;
+      filter.textContent = only ? 'Показать всех' : 'Показать выбранных';
+      const previous = list.scrollTop;
+      list.replaceChildren();
+      const items = only ? [...selected.values()] : results;
+      const visible = new Map(items.map(item => [item.id, item]));
+      for (const artist of visible.values()) {
+        const row = button(artist.name, () => {
+          if (busy) return;
+          if (!toggleArtist(selected, artist)) {
+            message.textContent = 'Можно выбрать не больше 50 исполнителей.';
+            return;
+          }
+          message.textContent = '';
+          renderList();
+          const next = Array.from(list.querySelectorAll('button')).find(b => b.value === String(artist.id));
+          (next ?? list.querySelector('button') ?? input).focus({ preventScroll: true });
+        }, 'artist');
+        row.value = String(artist.id);
+        row.setAttribute('aria-pressed', String(selected.has(artist.id)));
+        row.prepend(artistAvatar(artist.name));
+        const mark = el('span', 'artist-mark');
+        mark.append(icon(selected.has(artist.id) ? 'check' : 'add'));
+        row.append(mark);
+        row.disabled = busy;
+        list.append(row);
+      }
+      if (!only && !items.length) list.append(el('p', 'list-note', listNote || 'Введи начало имени исполнителя.'));
+      list.scrollTop = previous;
+    }
+
+    input.oninput = () => {
+      only = false;
+      listNote = '';
+      const q = input.value.trim();
+      search.cancel();
+      if (q) {
+        results = [];
+        listNote = 'Ищем…';
+        search.run(q);
+      } else results = actions.demoArtists ?? [];
+      renderList();
+    };
+    if (replacingImport) page.append(el('p', 'form-note', 'Ручной выбор заменит ранее импортированную статистику только после подтверждения.'));
+    page.append(wrap, meter, filter, list);
+    renderList();
+  }
+
+  function genderPicker<T extends Gender | PreferredGender>(
+    label: string, options: [T, string][], initial: T | null,
+  ) {
+    const group = el('div', 'choice-group');
+    const row = el('div', 'segments');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    let value = initial;
+    const buttons = options.map(([key, title]) => {
+      const option = button(title, () => {
+        if (busy) return;
+        value = key;
+        message.textContent = '';
+        update();
+      }, 'segment');
+      row.append(option);
+      return { key, option };
+    });
+    function update() {
+      buttons.forEach(({ key, option }) => option.setAttribute('aria-pressed', String(value === key)));
+    }
+    update();
+    group.append(el('span', 'field-label', label), row);
+    return { group, get: () => value };
+  }
+
+  function cityPicker(label: string, initial: NamedItem | null) {
+    let value = initial;
+    const wrap = el('div', 'city-picker');
+    const input = el('input');
+    input.type = 'search';
+    input.autocomplete = 'off';
+    input.maxLength = 100;
+    input.placeholder = 'Начни вводить название';
+    input.value = initial?.name ?? '';
+    const results = el('div', 'city-results');
+    const hint = el('p', 'city-hint');
+    const search = latestSearch(api.cities.search, items => {
+      results.replaceChildren();
+      hint.textContent = items.length ? 'Выбери город из списка' : 'Город не найден.';
+      for (const item of items) {
+        results.append(button(item.name, () => {
+          if (busy) return;
+          value = item;
+          message.textContent = '';
+          input.value = item.name;
+          results.replaceChildren();
+          hint.textContent = 'Город выбран';
+          search.cancel();
+        }, 'city-option'));
+      }
+    }, error => {
+      results.replaceChildren();
+      hint.textContent = 'Поиск недоступен. Попробуй ещё раз.';
+      report(error);
+    });
+    cleanup.push(search.cancel);
+    input.oninput = () => {
+      value = null;
+      search.cancel();
+      results.replaceChildren();
+      const q = input.value.trim();
+      hint.textContent = q ? 'Ищем…' : '';
+      if (q) search.run(q);
+    };
+    if (initial) hint.textContent = 'Город выбран';
+    wrap.append(field(label, input), hint, results);
+    return { wrap, get: () => value };
+  }
+
+  function personal() {
+    shell('Расскажи о себе');
+    void load(api.profile.get, profile => {
+      const name = el('input');
+      name.value = profile.name ?? '';
+      name.placeholder = 'Как тебя зовут';
+      name.maxLength = 50;
+      name.autocomplete = 'given-name';
+      const date = el('input');
+      date.type = 'date';
+      date.max = latestBirthDate();
+      date.value = profile.birth_date ?? '';
+      date.setAttribute('autocomplete', 'bday');
+      const gender = genderPicker<Gender>('Пол', [[1, 'Мужской'], [2, 'Женский']], profile.gender);
+      const city = cityPicker('Город', profile.city_id && profile.city_name
+        ? { id: profile.city_id, name: profile.city_name } : null);
+      const form = el('div', 'registration-form');
+      form.append(field('Имя', name), field('Дата рождения', date),
+        el('p', 'form-note', 'Регистрация сейчас доступна с 18 лет. Другие увидят только возраст.'),
+        gender.group, city.wrap);
+      page.append(form);
+      done('Продолжить', () => {
+        const data = personalData(name.value, date.value, gender.get(), city.get());
+        if (data.error !== undefined) { message.textContent = data.error; return; }
+        void run(async () => {
+          await api.profile.update(data.value);
+          await advance('/registration/photos');
+        });
+      });
+    }, personal);
+  }
+
+  function photoImage(photo: Photo, container: HTMLElement, signal: AbortSignal, onError?: () => void) {
+    const img = el('img');
+    img.alt = 'Фото ' + photo.position;
+    container.append(img);
+    void api.media.get(photo.id, signal).then(blob => {
+      if (signal.aborted || lifetime.signal.aborted) return;
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) throw new Error('Invalid image');
+      const url = URL.createObjectURL(blob);
+      signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true });
+      img.onerror = () => { if (!signal.aborted) onError?.(); };
+      img.src = url;
+    }).catch(error => {
+      if (signal.aborted || lifetime.signal.aborted) return;
+      report(error);
+      onError?.();
+    });
+  }
+
+  function photos() {
+    shell('Твои фото');
+    void load(api.profile.get, profile => {
+      let items = [...profile.photos].sort((a, b) => a.position - b.position);
+      let needsRefresh = false;
+      let imageFailure = false;
+      let images = new AbortController();
+      cleanup.push(() => images.abort());
+      const grid = el('div', 'photo-grid');
+      const hint = el('p', 'form-note', 'Добавь от 1 до 6 фотографий. Первое фото будет главным.');
+      const input = el('input', 'file-input');
+      input.type = 'file';
+      input.accept = 'image/jpeg,image/png,image/webp';
+      input.setAttribute('aria-label', 'Добавить фото');
+      const description = el('textarea');
+      description.maxLength = 2000;
+      description.rows = 4;
+      description.value = profile.description;
+      description.placeholder = 'Что хочешь рассказать о себе?';
+      const refresh = button('Обновить фотографии', () => void mutate(async () => {}), 'text-button');
+      const save = done('Продолжить', () => {
+        if (!items.length) return;
+        if ([...description.value].length > 2000) { message.textContent = 'Описание: не больше 2000 символов.'; return; }
+        void run(async () => {
+          await api.profile.update({ description: description.value });
+          await advance('/registration/filters');
+        }, renderControls);
+      });
+
+      async function mutate(operation: () => Promise<unknown>) {
+        await run(async () => {
+          try {
+            await operation();
+          } finally {
+            needsRefresh = true;
+            // Даже если ответ потерялся, перечитываем сохранённый сервером список.
+            const fresh = await api.profile.get();
+            if (lifetime.signal.aborted) return;
+            items = [...fresh.photos].sort((a, b) => a.position - b.position);
+            needsRefresh = false;
+            renderGrid();
+          }
+        }, renderControls);
+      }
+
+      function renderControls() {
+        save.disabled = busy || needsRefresh || !items.length;
+        input.disabled = busy || needsRefresh || items.length >= MAX_PHOTOS;
+        refresh.disabled = busy;
+        refresh.hidden = !needsRefresh && !imageFailure;
+        grid.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
+          b.disabled = busy || needsRefresh || b.dataset.boundary === 'true';
+        });
+      }
+
+      function renderGrid() {
+        images.abort();
+        images = new AbortController();
+        imageFailure = false;
+        grid.replaceChildren();
+        items.forEach((photo, i) => {
+          const tile = el('div', 'photo-tile');
+          const picture = el('div', 'photo-picture');
+          photoImage(photo, picture, images.signal, () => {
+            picture.classList.add('photo-unavailable');
+            imageFailure = true;
+            renderControls();
+          });
+          if (i === 0) picture.append(el('span', 'main-photo', 'Главное'));
+          const tools = el('div', 'photo-tools');
+          for (const direction of [-1, 1] as const) {
+            const move = button(direction < 0 ? '‹' : '›', () => void mutate(() =>
+              api.media.order(movePhoto(items.map(p => p.id), i, direction))), 'photo-tool');
+            move.setAttribute('aria-label', 'Переместить фото ' + (i + 1) + (direction < 0 ? ' раньше' : ' позже'));
+            move.dataset.boundary = String(i + direction < 0 || i + direction >= items.length);
+            tools.append(move);
+          }
+          const remove = button('×', () => void mutate(() => api.media.remove(photo.id)), 'photo-tool remove-photo');
+          remove.setAttribute('aria-label', 'Удалить фото ' + (i + 1));
+          tools.append(remove);
+          tile.append(picture, tools);
+          grid.append(tile);
+        });
+        if (items.length < MAX_PHOTOS) {
+          const add = button('Добавить фото', () => input.click(), 'photo-add');
+          add.prepend(icon('add'));
+          grid.append(add);
+        }
+        renderControls();
+      }
+
+      input.onchange = () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file || items.length >= MAX_PHOTOS || busy) return;
+        const error = photoError(file);
+        if (error) { message.textContent = error; return; }
+        void mutate(() => api.media.upload(file));
+      };
+      page.append(hint, grid, input, el('p', 'form-note', 'JPEG, PNG или WebP · до 4 МБ'), refresh,
+        field('О себе (необязательно)', description));
+      renderGrid();
+    }, photos);
+  }
+
+  function filters() {
+    shell('Кого ты ищешь');
+    void load(() => Promise.all([api.filters.get(), api.profile.get()]), ([saved, profile]) => {
+      const gender = genderPicker<PreferredGender>('Кого ищешь', [[0, 'Всех'], [1, 'Парней'], [2, 'Девушек']], saved.preferred_gender);
+      const min = el('input'), max = el('input');
+      for (const input of [min, max]) { input.type = 'number'; input.min = '18'; input.max = '32767'; input.step = '1'; input.inputMode = 'numeric'; }
+      min.value = saved.min_age?.toString() ?? '18';
+      max.value = saved.max_age?.toString() ?? '30';
+      const ages = el('div', 'age-fields');
+      const ageSummary = el('p', 'age-summary');
+      ageSummary.setAttribute('aria-live', 'polite');
+      const ranges = [min, max].map((number, i) => {
+        const part = el('div', 'age-part');
+        const range = el('input');
+        range.type = 'range';
+        range.min = '18';
+        range.max = String(Math.max(100, saved.min_age ?? 18, saved.max_age ?? 30));
+        range.step = '1';
+        range.value = number.value;
+        range.setAttribute('aria-label', i === 0 ? 'Минимальный возраст' : 'Максимальный возраст');
+        part.append(field(i === 0 ? 'От' : 'До', number), range);
+        ages.append(part);
+        return range;
+      });
+      function updateAgeSummary() {
+        ageSummary.textContent = min.value && max.value && Number(min.value) <= Number(max.value)
+          ? min.value + '–' + max.value + ' лет' : '';
+      }
+      [min, max].forEach((number, i) => {
+        const range = ranges[i];
+        number.addEventListener('input', () => {
+          const value = Number(number.value);
+          if (Number.isInteger(value) && value >= 18 && value <= 32767) {
+            for (const slider of ranges) if (value > Number(slider.max)) slider.max = String(value);
+            range.value = number.value;
+          }
+          updateAgeSummary();
+        });
+        range.oninput = () => {
+          number.value = range.value;
+          if (Number(min.value) > Number(max.value)) {
+            const other = i === 0 ? 1 : 0;
+            [min, max][other].value = range.value;
+            ranges[other].value = range.value;
+          }
+          updateAgeSummary();
+        };
+      });
+      updateAgeSummary();
+      const cityId = saved.preferred_city_id ?? profile.city_id;
+      const city = cityPicker('Город поиска', cityId ? {
+        id: cityId,
+        name: cityId === profile.city_id && profile.city_name ? profile.city_name : 'Сохранённый город',
+      } : null);
+      const form = el('div', 'registration-form');
+      form.append(gender.group, el('span', 'field-label', 'Возраст'), ages, ageSummary, city.wrap);
+      page.append(form);
+      done('Продолжить', () => {
+        const data = filterData(gender.get(), min.value, max.value, city.get());
+        if (data.error !== undefined) { message.textContent = data.error; return; }
+        void run(async () => {
+          await api.filters.save(data.value);
+          await advance('/registration/preview');
+        });
+      });
+    }, filters);
+  }
+
+  function preview() {
+    shell('Твоя анкета');
+    void load(() => Promise.all([api.profile.get(), api.music.get(), api.filters.get()]), ([profile, musicProfile, savedFilters]) => {
+      const card = el('article', 'profile-preview');
+      const images = el('div', 'preview-photos');
+      const controller = new AbortController();
+      cleanup.push(() => controller.abort());
+      const sorted = [...profile.photos].sort((a, b) => a.position - b.position);
+      sorted.forEach(photo => {
+        const tile = el('div', 'preview-picture');
+        photoImage(photo, tile, controller.signal, () => tile.classList.add('photo-unavailable'));
+        images.append(tile);
+      });
+      const info = el('div', 'preview-info');
+      info.append(el('h2', '', [profile.name, profile.age].filter(v => v !== null).join(', ')),
+        el('p', '', profile.city_name ?? ''));
+      if (profile.description) info.append(el('p', 'about-text', profile.description));
+      card.append(images, info);
+      page.append(el('p', 'preview-intro', 'Так будет выглядеть твоя анкета.'), card);
+      const artists = musicProfile?.artists ?? [];
+      if (artists.length) {
+        const privateMusic = el('div', 'saved-music');
+        privateMusic.append(icon('lock'), el('span', '', 'Музыкальный профиль сохранён'),
+          el('small', '', 'Исполнителей: ' + artists.length + ' · не отображается в анкете'));
+        page.append(privateMusic);
+      }
+      const review = el('div', 'review-actions');
+      for (const [label, target] of [
+        ['Редактировать анкету', '/registration/personal'],
+        ['Изменить музыку', '/registration/music'],
+        ['Настройки поиска', '/registration/filters'],
+      ] as const) {
+        const edit = button(label, () => actions.navigate(target), 'review-link');
+        edit.append(icon('next'));
+        review.append(edit);
+      }
+      page.append(review);
+      const check = button('Проверить сохранённые данные', actions.retry, 'text-button');
+      check.hidden = true;
+      const publish = done('Опубликовать анкету', () => void run(async () => {
+        await api.registration.complete();
+        await advance('/feed');
+      }, () => { check.hidden = !message.textContent; }));
+      if (!profile.name || profile.age === null || profile.age < 18 || !sorted.length || !artists.length ||
+          Object.values(savedFilters).some(value => value === null)) {
+        publish.disabled = true;
+        check.hidden = false;
+        message.textContent = 'Не все обязательные данные заполнены.';
+      }
+      footer.append(check);
+    }, preview);
+  }
+
+  switch (route) {
+    case '/registration/music': music(); break;
+    case '/registration/personal': personal(); break;
+    case '/registration/photos': photos(); break;
+    case '/registration/filters': filters(); break;
+    case '/registration/preview': preview(); break;
+  }
+  return () => {
+    lifetime.abort();
+    cleanup.splice(0).forEach(dispose => dispose());
+  };
+}
