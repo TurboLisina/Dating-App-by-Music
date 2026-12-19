@@ -108,6 +108,7 @@ def update_profile(
                 birth_date = COALESCE(%s, birth_date),
                 gender = COALESCE(%s, gender),
                 city_id = COALESCE(%s, city_id),
+                preferred_city_id = COALESCE(%s, city_id, preferred_city_id),
                 description = COALESCE(%s, description),
                 telegram_username = COALESCE(%s, telegram_username),
                 updated_at = NOW()
@@ -117,6 +118,7 @@ def update_profile(
                 changes.get("name"),
                 changes.get("birth_date"),
                 changes.get("gender"),
+                changes.get("city_id"),
                 changes.get("city_id"),
                 changes.get("description"),
                 username if status in (1, 2) else None,
@@ -146,7 +148,7 @@ def get_profile(
                        users.city_id,
                        cities.name AS city_name,
                        users.description,
-                       users.favorite_tracks
+                       dam_favorites(users.id, users.favorite_tracks) AS favorite_tracks
                 FROM users
                 LEFT JOIN cities ON cities.id = users.city_id
                 WHERE users.telegram_id = %s

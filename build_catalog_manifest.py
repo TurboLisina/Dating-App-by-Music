@@ -6,7 +6,7 @@ from time import perf_counter
 from music_engine import MusicEngine
 from music_engine.engine import ALGORITHM_VERSION
 
-DATA_DIR = Path(__file__).resolve().parent / "databases"
+DATA_DIR = Path(__file__).resolve().parent / "music_engine" / "databases"
 
 FILES = (
     "dam_music.sqlite",

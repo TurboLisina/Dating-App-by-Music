@@ -1,3 +1,4 @@
+import { favoriteGrid } from '../ui/favorites';
 import { ApiError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
 import type { Route } from '../router';
@@ -60,7 +61,7 @@ export function mountProfile(root: HTMLElement,page:HTMLElement,actions:ProfileA
       const card=el('article','profile-preview');const info=el('div','preview-info');
       info.append(el('h2','',[profile.name,profile.age].filter(v=>v!==null).join(', ')),el('p','',profile.city_name??''));
       if(profile.description.trim())info.append(el('p','about-text',profile.description));
-      card.append(gallery.root,info);
+      card.append(gallery.root,info,favoriteGrid(profile.favorite_tracks));
       const settings=el('div','own-settings');
       const filter=button('',()=>actions.navigate('/profile/filters'),'own-setting');
       const labels=el('span','own-setting-label');labels.append(el('strong','','Кого я ищу'),el('small','',filterSummary(filters,profile)));

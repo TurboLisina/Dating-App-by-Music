@@ -1,3 +1,4 @@
+import { readTracks } from '../tracks';
 import { ApiError, ApiProtocolError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
 import type { Candidate, ReactionType } from '../types/api';
@@ -32,7 +33,9 @@ export function validateCandidate(value: Candidate | null): Candidate | null {
   // Не переносим лишние поля ответа в модель публичной карточки.
   return { id: value.id, name: value.name, age: value.age, city_id: value.city_id,
     city_name: value.city_name, description: value.description, compatibility: value.compatibility,
-    photos: photos.map(({ id, position }) => ({ id, position })), favorite_tracks: [] };
+    ...(typeof value.distance_km === 'number' && Number.isFinite(value.distance_km) && value.distance_km >= 0
+      ? {distance_km: value.distance_km} : {}),
+    photos: photos.map(({ id, position }) => ({ id, position })), favorite_tracks: readTracks(value.favorite_tracks) };
 }
 
 export function displayedScore(value: number) {
@@ -48,6 +51,7 @@ export function createFeedController(
   let alive = true;
   let request: AbortController | undefined;
   let sending = false;
+  const deferred = new Set<number>();
   function set(next: FeedState) {
     if (!alive) return;
     state = next;
@@ -63,13 +67,15 @@ export function createFeedController(
   }
   async function load(deferredId?: number) {
     if (!alive || sending) return;
+    if (deferredId === undefined) deferred.clear();
+    else deferred.add(deferredId);
     request?.abort();
     const current = new AbortController();
     request = current;
     set({ kind: 'loading' });
     try {
       const candidate = validateCandidate(await api.feed.next(current.signal));
-      if (!current.signal.aborted && alive) set(candidate && candidate.id === deferredId
+      if (!current.signal.aborted && alive) set(candidate && deferred.has(candidate.id)
         ? { kind: 'deferred' } : candidate
         ? { kind: 'card', candidate, sending: false } : { kind: 'empty' });
     } catch (error) {

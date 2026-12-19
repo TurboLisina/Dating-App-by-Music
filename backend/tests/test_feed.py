@@ -54,7 +54,7 @@ def test_feed_candidates(feed_connection):
     create_user(preferred_gender=2)
     create_user(min_age=60, max_age=80)
     create_user(city_id=other_city)
-    create_user(preferred_city_id=other_city)
+    local = create_user(preferred_city_id=other_city)
     create_user(status=2)
     create_user(status=3)
 
@@ -89,14 +89,15 @@ def test_feed_candidates(feed_connection):
 
     candidates = get_feed_candidates(conn, me)
 
-    assert [row["id"] for row in candidates] == [incoming, normal, postponed]
-    assert [row["priority"] for row in candidates] == [1, 2, 3]
+    assert [row["id"] for row in candidates] == [normal, local, incoming, postponed]
+    assert [row["priority"] for row in candidates] == [2, 2, 1, 3]
 
 
 def make_candidate(user_id, priority=2):
     return {
         "id": user_id,
         "priority": priority,
+        "city_id": 1,
         "artist_counts": {str(user_id): 1},
         "total_tracks": None,
     }
@@ -111,6 +112,14 @@ def make_engine(scores):
     engine.score.side_effect = lambda own, candidate: scores[next(iter(candidate))]
 
     return engine
+
+
+def test_music_does_not_override_city_order():
+    engine = make_engine({2: 40, 3: 99, 4: 60})
+    candidates = [make_candidate(2), make_candidate(4), dict(make_candidate(3), city_id=2)]
+    best, score = select_feed_candidate(engine, make_candidate(1), candidates)
+    assert best["id"] == 4 and score == 60
+    assert engine.score.call_count == 2
 
 
 def test_feed_music_ranking():
@@ -283,3 +292,53 @@ def test_feed_endpoint(client, feed_users):
 
     # После дизлайка владелец по-прежнему видит своё фото.
     assert client.get(photo_url, headers=candidate_headers).status_code == 200
+
+
+def test_nearby_filters(feed_connection):
+    conn = feed_connection
+    origin, close, far, unknown = range(2000000211, 2000000215)
+    for city, lat in zip((origin, close, far, unknown), (5, 5.1, 6, None)):
+        conn.execute(
+            "INSERT INTO cities VALUES (%s, 'Тест R2', %s, %s)",
+            (city, lat, 50 if lat else None),
+        )
+    me = insert_profile(conn, 900002101, origin, gender=1, preferred_gender=2,
+                        preferred_city_id=far)
+    first = insert_profile(conn, 900002102, close)
+    second = insert_profile(conn, 900002103, far)
+    hidden = [
+        insert_profile(conn, 900002104, unknown),
+        insert_profile(conn, 900002105, close, gender=1),
+        insert_profile(conn, 900002106, close, min_age=60, max_age=80),
+        insert_profile(conn, 900002107, close, status=2),
+        insert_profile(conn, 900002108, close, preferred_gender=2),
+    ]
+    local = insert_profile(conn, 900002109, origin)
+    conn.execute("INSERT INTO reactions(sender_id, receiver_id, reaction_type) VALUES (%s,%s,1)",
+                 (second, me))
+    assert get_feed_candidates(conn, me, first)
+    rows = get_feed_candidates(conn, me)
+    assert [r["id"] for r in rows[:3]] == [local, first, second]
+    assert 11 < rows[1]["distance_km"] < 12
+    assert not set(hidden).intersection(r["id"] for r in rows)
+    conn.execute("INSERT INTO reactions(sender_id,receiver_id,reaction_type) VALUES (%s,%s,3)",
+                 (me, first))
+    conn.execute("INSERT INTO reactions(sender_id,receiver_id,reaction_type) VALUES (%s,%s,2)",
+                 (me, local))
+    assert get_feed_candidates(conn, me)[0]["id"] == second
+
+
+def test_nearby_photo_and_reaction(client, feed_users):
+    me, headers, other, other_headers, photo, city = feed_users
+    for auth in (headers, other_headers):
+        assert client.post("/api/v1/registration/complete", headers=auth).status_code == 200
+    with get_connection() as conn:
+        conn.execute("UPDATE cities SET latitude=58.18333, longitude=55.75 WHERE id=%s", (city,))
+        conn.execute("UPDATE users SET city_id=11 WHERE id=%s", (me,))
+    url = f"/api/v1/media/{photo}"
+    assert client.get(url, headers=headers).status_code == 200
+    card = client.get("/api/v1/feed/next", headers=headers).json()
+    assert card["id"] == other and card["distance_km"] == 11
+    data = {"receiver_id": other, "reaction_type": 1}
+    assert client.post("/api/v1/reactions", headers=headers, json=data).status_code == 200
+    assert client.get(url, headers=headers).status_code == 404

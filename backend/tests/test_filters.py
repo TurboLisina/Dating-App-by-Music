@@ -76,3 +76,13 @@ def test_filters(client, create_user):
         ).fetchone()
 
     assert result == (0, 20, 35, 2, 0)
+
+
+def test_filters_follow_profile_city(client, create_user):
+    _, headers = create_user(900000724)
+    for city_id in (11, 2):
+        response = client.patch("/api/v1/profile", headers=headers, json={"city_id": city_id})
+        assert response.status_code == 200
+        assert client.get("/api/v1/filters", headers=headers).json()["preferred_city_id"] == city_id
+        response = client.put("/api/v1/filters", headers=headers, json=FILTERS)
+        assert response.json()["preferred_city_id"] == city_id

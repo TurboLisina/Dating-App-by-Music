@@ -12,6 +12,7 @@ from backend.routers.filters import router as filters_router
 from backend.routers.matches import router as matches_router
 from backend.routers.media import router as media_router
 from backend.routers.music import router as music_router
+from backend.routers.tracks import router as tracks_router
 from backend.routers.profile import router as profile_router
 from backend.routers.reactions import router as reactions_router
 from backend.routers.registration import router as registration_router
@@ -26,6 +27,7 @@ routers = (
     profile_router,
     media_router,
     music_router,
+    tracks_router,
     cities_router,
     filters_router,
     feed_router,

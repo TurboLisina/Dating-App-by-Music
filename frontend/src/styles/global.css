@@ -444,3 +444,26 @@ progress { width: 100%; height: 6px; accent-color: var(--accent) }
 .music .profile-music { margin-top:18px }
 .music .profile-music p { margin:0; font-size:14px }
 .music .profile-music h2 { overflow-wrap:anywhere }
+
+.favorite-panel { display:grid; gap:10px; min-width:0 }
+.favorite-grid:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 10px; padding:16px 0 }
+.profile-preview .favorite-grid { padding:16px }
+.favorite-grid h3 { grid-column:1/-1; margin:0; font-size:16px }
+.song,.track-choice,.track-search,.track-controls { display:flex; align-items:center; gap:8px; min-width:0 }
+.song { flex:1; text-align:left }
+.song-cover { display:grid; place-items:center; position:relative; flex:none; width:38px; height:38px; border-radius:50%; overflow:hidden; background:var(--line); color:var(--accent) }
+.song-cover svg { width:19px; height:19px }
+.song-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.song-label { min-width:0; font-size:14px }
+.song-label > * { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.song-label small,.favorite-panel small { color:var(--muted) }
+.track-picker { margin:auto; background:var(--bg); color:var(--ink); width:min(94vw,480px); max-height:88dvh; padding:18px; border:1px solid var(--line); border-radius:22px }
+.track-picker[open] { display:flex; flex-direction:column; gap:14px }
+.track-picker::backdrop { background:#0009 }
+.track-picker h2 { font-size:19px; margin:0 }
+.track-scroll { overflow:auto; overscroll-behavior:contain; min-height:0 }
+.track-choice { width:100%; padding:6px 0; border-bottom:1px solid var(--line); background:none; color:inherit }
+.track-action { flex:none; width:38px; height:40px; font-size:22px; background:none; color:var(--accent) }
+.track-search input { flex:1; min-width:0; padding:12px; background:var(--surface); color:inherit; border:1px solid var(--line); border-radius:12px; font-size:16px }
+.track-search button { width:auto; padding-inline:12px }
+.track-controls button { flex:1; min-width:0 }

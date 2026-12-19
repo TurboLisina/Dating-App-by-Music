@@ -1,3 +1,4 @@
+import { favoriteEditor } from '../ui/favorites';
 import { checkImport, importError, playlistLink, type YandexResult } from './yandex';
 import { ApiError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
@@ -14,6 +15,7 @@ import { latestSearch } from './search';
 import { planPhotos, profilePatch } from '../profile/model';
 
 export interface RegistrationApi {
+  tracks?: Endpoints['tracks'];
   music: Pick<Endpoints['music'], 'get' | 'search' | 'select'> & Partial<Pick<Endpoints['music'], 'yandex' | 'exportify'>>;
   profile: Pick<Endpoints['profile'], 'get' | 'update'>;
   media: Endpoints['media'];
@@ -819,6 +821,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         message.textContent='';renderGrid();
       };
       page.append(el('p','form-note','От 1 до 6 фотографий. Первое фото будет главным.'),grid,input,form,musicCard,reload);
+      if (api.tracks) page.append(favoriteEditor(profile.favorite_tracks, api.tracks, report));
       renderGrid();
     },activeProfile);
   }
@@ -872,19 +875,15 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         };
       });
       updateAgeSummary();
-      const cityId = saved.preferred_city_id ?? profile.city_id;
-      const city = cityPicker('Город поиска', cityId ? {
-        id: cityId,
-        name: cityId === profile.city_id && profile.city_name ? profile.city_name : 'Сохранённый город',
-      } : null);
+      const city = profile.city_id ? {id: profile.city_id, name: profile.city_name ?? ''} : null;
       const form = el('div', 'registration-form');
-      form.append(gender.group, el('span', 'field-label', 'Возраст'), ages, ageSummary, city.wrap);
+      form.append(gender.group, el('span', 'field-label', 'Возраст'), ages, ageSummary);
       page.append(form);
       changed = () => gender.get() !== saved.preferred_gender ||
         Number(min.value) !== saved.min_age || Number(max.value) !== saved.max_age ||
-        (city.get()?.id ?? null) !== saved.preferred_city_id;
+        profile.city_id !== saved.preferred_city_id;
       done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
-        const data = filterData(gender.get(), min.value, max.value, city.get());
+        const data = filterData(gender.get(), min.value, max.value, city);
         if (data.error !== undefined) { message.textContent = data.error; return; }
         void run(async () => {
           if (changed()) await api.filters.save(data.value);
@@ -913,6 +912,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       if (profile.description) info.append(el('p', 'about-text', profile.description));
       card.append(gallery.root, info);
       page.append(card);
+      if (api.tracks) page.append(favoriteEditor(profile.favorite_tracks, api.tracks, report));
       const artists = musicProfile?.artists ?? [];
       if (artists.length) {
         const privateMusic = el('div', 'saved-music');

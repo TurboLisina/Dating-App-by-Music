@@ -20,7 +20,7 @@ from music_engine import MusicEngine
 router = APIRouter()
 
 CATALOG_PATH = (
-    Path(__file__).resolve().parents[2] / "databases" / "dam_music.sqlite"
+    Path(__file__).resolve().parents[2] / "music_engine" / "databases" / "dam_music.sqlite"
 )
 SEARCH_LIMIT = 20
 MAX_TXT_SIZE = 5 * 1024 * 1024

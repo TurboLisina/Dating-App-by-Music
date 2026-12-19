@@ -1,0 +1,311 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1580" height="1100" viewBox="0 0 1580 1100">
+  <rect width="1580" height="1100" fill="#ffffff" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="31" font-weight="bold" text-anchor="start" x="40" y="53.54" fill="#18334c">DAM   /   Знакомства по музыке</text>
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="bold" text-anchor="end" x="1525" y="50.14" fill="#087769">PostgreSQL    /    ER-диаграмма    /    R2</text>
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="40" y="93.1" fill="#52677c">Зелёным выделены новые таблицы и поля R2.   PK — первичный ключ     FK — внешний ключ     UQ — уникальность     UQ1 — составная уникальность в таблице</text>
+  <rect x="580" y="142" width="420" height="42" fill="#18334c" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="590" y="169.8" fill="#ffffff">users</text>
+  <rect x="580" y="184" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="590" y="203.08" fill="#52677c">PK</text>
+  <rect x="678" y="184" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="688" y="204.1" fill="#18334c">id</text>
+  <rect x="862" y="184" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="203.42" fill="#52677c">bigint</text>
+  <rect x="580" y="214" width="98" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="590" y="233.08" fill="#52677c">UQ</text>
+  <rect x="678" y="214" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="688" y="234.1" fill="#18334c">telegram_id</text>
+  <rect x="862" y="214" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="233.42" fill="#52677c">bigint</text>
+  <rect x="580" y="244" width="98" height="30" fill="#edf5fa" />
+  <rect x="678" y="244" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="264.1" fill="#18334c">telegram_username</text>
+  <rect x="862" y="244" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="263.42" fill="#52677c">text</text>
+  <rect x="580" y="274" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="274" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="294.1" fill="#18334c">name</text>
+  <rect x="862" y="274" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="293.42" fill="#52677c">varchar(50)</text>
+  <rect x="580" y="304" width="98" height="30" fill="#edf5fa" />
+  <rect x="678" y="304" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="324.1" fill="#18334c">birth_date</text>
+  <rect x="862" y="304" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="323.42" fill="#52677c">date</text>
+  <rect x="580" y="334" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="334" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="354.1" fill="#18334c">gender</text>
+  <rect x="862" y="334" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="353.42" fill="#52677c">smallint</text>
+  <rect x="580" y="364" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="590" y="383.08" fill="#52677c">FK</text>
+  <rect x="678" y="364" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="688" y="384.1" fill="#18334c">city_id</text>
+  <rect x="862" y="364" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="383.42" fill="#52677c">integer</text>
+  <rect x="580" y="394" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="394" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="414.1" fill="#18334c">description</text>
+  <rect x="862" y="394" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="413.42" fill="#52677c">text</text>
+  <rect x="580" y="424" width="98" height="30" fill="#edf5fa" />
+  <rect x="678" y="424" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="444.1" fill="#18334c">favorite_tracks</text>
+  <rect x="862" y="424" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="443.42" fill="#52677c">jsonb</text>
+  <rect x="580" y="454" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="454" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="474.1" fill="#18334c">preferred_gender</text>
+  <rect x="862" y="454" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="473.42" fill="#52677c">smallint</text>
+  <rect x="580" y="484" width="98" height="30" fill="#edf5fa" />
+  <rect x="678" y="484" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="504.1" fill="#18334c">min_age</text>
+  <rect x="862" y="484" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="503.42" fill="#52677c">smallint</text>
+  <rect x="580" y="514" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="514" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="534.1" fill="#18334c">max_age</text>
+  <rect x="862" y="514" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="533.42" fill="#52677c">smallint</text>
+  <rect x="580" y="544" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="590" y="563.08" fill="#52677c">FK</text>
+  <rect x="678" y="544" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="688" y="564.1" fill="#18334c">preferred_city_id</text>
+  <rect x="862" y="544" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="563.42" fill="#52677c">integer</text>
+  <rect x="580" y="574" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="574" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="594.1" fill="#18334c">status</text>
+  <rect x="862" y="574" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="593.42" fill="#52677c">smallint</text>
+  <rect x="580" y="604" width="98" height="30" fill="#edf5fa" />
+  <rect x="678" y="604" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="624.1" fill="#18334c">created_at</text>
+  <rect x="862" y="604" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="623.42" fill="#52677c">timestamptz</text>
+  <rect x="580" y="634" width="98" height="30" fill="#f7f9fc" />
+  <rect x="678" y="634" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="688" y="654.1" fill="#18334c">updated_at</text>
+  <rect x="862" y="634" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="990" y="653.42" fill="#52677c">timestamptz</text>
+  <rect x="40" y="404" width="420" height="42" fill="#18334c" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="50" y="431.8" fill="#ffffff">cities</text>
+  <rect x="40" y="446" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="465.08" fill="#52677c">PK</text>
+  <rect x="138" y="446" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="466.1" fill="#18334c">id</text>
+  <rect x="322" y="446" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="465.42" fill="#52677c">integer</text>
+  <rect x="40" y="476" width="98" height="30" fill="#f7f9fc" />
+  <rect x="138" y="476" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="496.1" fill="#18334c">name</text>
+  <rect x="322" y="476" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="495.42" fill="#52677c">text</text>
+  <rect x="40" y="506" width="98" height="30" fill="#cff5e9" />
+  <rect x="138" y="506" width="184" height="30" fill="#cff5e9" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="526.1" fill="#18334c">latitude</text>
+  <rect x="322" y="506" width="138" height="30" fill="#cff5e9" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="525.42" fill="#52677c">numeric(9,6)</text>
+  <rect x="40" y="536" width="98" height="30" fill="#cff5e9" />
+  <rect x="138" y="536" width="184" height="30" fill="#cff5e9" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="556.1" fill="#18334c">longitude</text>
+  <rect x="322" y="536" width="138" height="30" fill="#cff5e9" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="555.42" fill="#52677c">numeric(9,6)</text>
+  <rect x="40" y="585" width="420" height="42" fill="#18334c" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="50" y="612.8" fill="#ffffff">user_media</text>
+  <rect x="40" y="627" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="646.08" fill="#52677c">PK</text>
+  <rect x="138" y="627" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="647.1" fill="#18334c">id</text>
+  <rect x="322" y="627" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="646.42" fill="#52677c">bigint</text>
+  <rect x="40" y="657" width="98" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="676.08" fill="#52677c">FK UQ1</text>
+  <rect x="138" y="657" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="677.1" fill="#18334c">user_id</text>
+  <rect x="322" y="657" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="676.42" fill="#52677c">bigint</text>
+  <rect x="40" y="687" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="706.08" fill="#52677c">UQ</text>
+  <rect x="138" y="687" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="707.1" fill="#18334c">storage_key</text>
+  <rect x="322" y="687" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="706.42" fill="#52677c">text</text>
+  <rect x="40" y="717" width="98" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="736.08" fill="#52677c">UQ1</text>
+  <rect x="138" y="717" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="737.1" fill="#18334c">position</text>
+  <rect x="322" y="717" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="736.42" fill="#52677c">smallint</text>
+  <rect x="40" y="120" width="420" height="42" fill="#18334c" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="50" y="147.8" fill="#ffffff">music_profiles</text>
+  <rect x="40" y="162" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="181.08" fill="#52677c">PK FK</text>
+  <rect x="138" y="162" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="182.1" fill="#18334c">user_id</text>
+  <rect x="322" y="162" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="181.42" fill="#52677c">bigint</text>
+  <rect x="40" y="192" width="98" height="30" fill="#f7f9fc" />
+  <rect x="138" y="192" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="212.1" fill="#18334c">artist_counts</text>
+  <rect x="322" y="192" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="211.42" fill="#52677c">jsonb</text>
+  <rect x="40" y="222" width="98" height="30" fill="#edf5fa" />
+  <rect x="138" y="222" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="242.1" fill="#18334c">total_tracks</text>
+  <rect x="322" y="222" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="241.42" fill="#52677c">integer</text>
+  <rect x="40" y="252" width="98" height="30" fill="#f7f9fc" />
+  <rect x="138" y="252" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="272.1" fill="#18334c">revision</text>
+  <rect x="322" y="252" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="271.42" fill="#52677c">integer</text>
+  <rect x="40" y="282" width="98" height="30" fill="#edf5fa" />
+  <rect x="138" y="282" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="302.1" fill="#18334c">updated_at</text>
+  <rect x="322" y="282" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="301.42" fill="#52677c">timestamptz</text>
+  <rect x="1120" y="142" width="420" height="42" fill="#18334c" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="1130" y="169.8" fill="#ffffff">reactions</text>
+  <rect x="1120" y="184" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="203.08" fill="#52677c">PK FK</text>
+  <rect x="1218" y="184" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="204.1" fill="#18334c">sender_id</text>
+  <rect x="1402" y="184" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="203.42" fill="#52677c">bigint</text>
+  <rect x="1120" y="214" width="98" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="233.08" fill="#52677c">PK FK</text>
+  <rect x="1218" y="214" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="234.1" fill="#18334c">receiver_id</text>
+  <rect x="1402" y="214" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="233.42" fill="#52677c">bigint</text>
+  <rect x="1120" y="244" width="98" height="30" fill="#edf5fa" />
+  <rect x="1218" y="244" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="1228" y="264.1" fill="#18334c">reaction_type</text>
+  <rect x="1402" y="244" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="263.42" fill="#52677c">smallint</text>
+  <rect x="1120" y="274" width="98" height="30" fill="#f7f9fc" />
+  <rect x="1218" y="274" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="1228" y="294.1" fill="#18334c">created_at</text>
+  <rect x="1402" y="274" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="293.42" fill="#52677c">timestamptz</text>
+  <rect x="1120" y="332" width="420" height="42" fill="#18334c" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="1130" y="359.8" fill="#ffffff">matches</text>
+  <rect x="1120" y="374" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="393.08" fill="#52677c">PK FK</text>
+  <rect x="1218" y="374" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="394.1" fill="#18334c">user_a_id</text>
+  <rect x="1402" y="374" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="393.42" fill="#52677c">bigint</text>
+  <rect x="1120" y="404" width="98" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="423.08" fill="#52677c">PK FK</text>
+  <rect x="1218" y="404" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="424.1" fill="#18334c">user_b_id</text>
+  <rect x="1402" y="404" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="423.42" fill="#52677c">bigint</text>
+  <rect x="1120" y="434" width="98" height="30" fill="#edf5fa" />
+  <rect x="1218" y="434" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="1228" y="454.1" fill="#18334c">created_at</text>
+  <rect x="1402" y="434" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="453.42" fill="#52677c">timestamptz</text>
+  <rect x="1120" y="535" width="420" height="42" fill="#087769" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="1130" y="562.8" fill="#ffffff">user_favorite_tracks</text>
+  <rect x="1120" y="577" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="596.08" fill="#087769">PK FK UQ1</text>
+  <rect x="1218" y="577" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="597.1" fill="#18334c">user_id</text>
+  <rect x="1402" y="577" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="596.42" fill="#52677c">bigint</text>
+  <rect x="1120" y="607" width="98" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="626.08" fill="#087769">PK FK</text>
+  <rect x="1218" y="607" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="627.1" fill="#18334c">track_id</text>
+  <rect x="1402" y="607" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="626.42" fill="#52677c">uuid</text>
+  <rect x="1120" y="637" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="656.08" fill="#087769">UQ1</text>
+  <rect x="1218" y="637" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="657.1" fill="#18334c">position</text>
+  <rect x="1402" y="637" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="656.42" fill="#52677c">smallint</text>
+  <rect x="1120" y="788" width="420" height="42" fill="#087769" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="1130" y="815.8" fill="#ffffff">tracks</text>
+  <rect x="1120" y="830" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="1130" y="849.08" fill="#087769">PK</text>
+  <rect x="1218" y="830" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="1228" y="850.1" fill="#18334c">id</text>
+  <rect x="1402" y="830" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="849.42" fill="#52677c">uuid</text>
+  <rect x="1120" y="860" width="98" height="30" fill="#f7f9fc" />
+  <rect x="1218" y="860" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="1228" y="880.1" fill="#18334c">title</text>
+  <rect x="1402" y="860" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="879.42" fill="#52677c">text</text>
+  <rect x="1120" y="890" width="98" height="30" fill="#edf5fa" />
+  <rect x="1218" y="890" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="1228" y="910.1" fill="#18334c">artist_name</text>
+  <rect x="1402" y="890" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="909.42" fill="#52677c">text</text>
+  <rect x="1120" y="920" width="98" height="30" fill="#f7f9fc" />
+  <rect x="1218" y="920" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="1228" y="940.1" fill="#18334c">release_id</text>
+  <rect x="1402" y="920" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="1530" y="939.42" fill="#52677c">uuid</text>
+  <rect x="40" y="788" width="420" height="42" fill="#087769" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="bold" text-anchor="start" x="50" y="815.8" fill="#ffffff">musicbrainz_limit</text>
+  <rect x="40" y="830" width="98" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="bold" text-anchor="start" x="50" y="849.08" fill="#087769">PK</text>
+  <rect x="138" y="830" width="184" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="bold" text-anchor="start" x="148" y="850.1" fill="#18334c">singleton</text>
+  <rect x="322" y="830" width="138" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="849.42" fill="#52677c">boolean</text>
+  <rect x="40" y="860" width="98" height="30" fill="#f7f9fc" />
+  <rect x="138" y="860" width="184" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="148" y="880.1" fill="#18334c">next_request</text>
+  <rect x="322" y="860" width="138" height="30" fill="#f7f9fc" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="13" font-weight="normal" text-anchor="end" x="450" y="879.42" fill="#52677c">timestamptz</text>
+  <path stroke-width="2" d="M460 199 L580 199" stroke="#52677c" />
+  <rect x="474.0" y="188.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="520.0" y="204.0" fill="#52677c">0..1 — 1</text>
+  <path stroke-width="2" d="M460 420 L580 420" stroke="#52677c" />
+  <rect x="474.0" y="409.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="520.0" y="425.0" fill="#52677c">0..1 — 0..N</text>
+  <path stroke-width="2" d="M460 559 L580 559" stroke="#52677c" />
+  <rect x="474.0" y="548.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="520.0" y="564.0" fill="#52677c">0..1 — 0..N</text>
+  <path stroke-width="2" d="M460 642 L580 642" stroke="#52677c" />
+  <rect x="474.0" y="631.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="520.0" y="647.0" fill="#52677c">0..6 — 1</text>
+  <path stroke-width="2" d="M1000 199 L1120 199" stroke="#52677c" />
+  <rect x="1014.0" y="188.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="1060.0" y="204.0" fill="#52677c">1 — 0..N</text>
+  <path stroke-width="2" d="M1000 229 L1120 229" stroke="#52677c" />
+  <rect x="1014.0" y="218.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="1060.0" y="234.0" fill="#52677c">1 — 0..N</text>
+  <path stroke-width="2" d="M1000 389 L1120 389" stroke="#52677c" />
+  <rect x="1014.0" y="378.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="1060.0" y="394.0" fill="#52677c">1 — 0..N</text>
+  <path stroke-width="2" d="M1000 419 L1120 419" stroke="#52677c" />
+  <rect x="1014.0" y="408.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="1060.0" y="424.0" fill="#52677c">1 — 0..N</text>
+  <path stroke-width="2" d="M1000 592 L1120 592" stroke="#087769" />
+  <rect x="1014.0" y="581.0" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="1060.0" y="597.0" fill="#087769">1 — 0..8</text>
+  <path stroke-width="2" d="M1330 667 L1330 788" stroke="#087769" />
+  <rect x="1284.0" y="716.5" width="92" height="22" fill="#ffffff" />
+  <text text-anchor="middle" font-size="14" font-family="Arial, sans-serif" x="1330.0" y="732.5" fill="#087769">0..N — 1</text>
+  <rect x="580" y="788" width="420" height="42" fill="#087769" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="bold" text-anchor="start" x="590" y="815.46" fill="#ffffff">Изменения R2</text>
+  <rect x="580" y="830" width="420" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="590" y="850.1" fill="#18334c">Порядок треков задаёт position (1–8).</text>
+  <rect x="580" y="860" width="420" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="590" y="880.1" fill="#18334c">favorite_tracks хранит прежние списки R1.</text>
+  <rect x="580" y="890" width="420" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="590" y="910.1" fill="#18334c">Координаты относятся к центрам городов.</text>
+  <rect x="580" y="920" width="420" height="30" fill="#edf5fa" />
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="590" y="940.1" fill="#18334c">musicbrainz_limit задаёт общий лимит API.</text>
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="40" y="1021.1" fill="#52677c">Две связи cities с users соответствуют city_id и preferred_city_id. У reactions и matches каждый участник пары ссылается на users.id.</text>
+  <text font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="normal" text-anchor="start" x="40" y="1056.1" fill="#52677c">Два поля PK в одной таблице образуют составной ключ. Идентификаторы записи и релиза MusicBrainz хранятся в tracks.id и tracks.release_id.</text>
+</svg>
