@@ -1,3 +1,4 @@
+import { favoriteGrid } from './favorites';
 import type { Candidate } from '../types/api';
 import type { Endpoints } from '../api/endpoints';
 import { displayedScore } from '../feed/model';
@@ -23,5 +24,6 @@ export function personCard(candidate: Candidate, getPhoto: Endpoints['media']['g
   details.append(name, compatibilityRing(candidate.compatibility));
   root.append(gallery.root, details);
   if (candidate.description.trim()) root.append(el('p', 'feed-description', candidate.description));
+  root.append(favoriteGrid(candidate.favorite_tracks));
   return {root, dispose: gallery.dispose};
 }

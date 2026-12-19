@@ -1,3 +1,4 @@
+import { readTracks } from '../tracks';
 import { ApiProtocolError } from '../api/client';
 import type { Candidate, MatchSummary, Photo } from '../types/api';
 
@@ -33,7 +34,7 @@ export function validateMatch(value: Candidate, expectedId: number): Candidate {
   const photos = value.photos.map(photo).sort((a,b) => a.position-b.position);
   if (photos.some((p,i) => p.position !== i+1) ||
       new Set(photos.map(p=>p.id)).size !== photos.length) throw new ApiProtocolError();
-  return {...base, description: value.description, photos, favorite_tracks: []};
+  return {...base, description: value.description, photos, favorite_tracks: readTracks(value.favorite_tracks)};
 }
 export function telegramContactUrl(value: {telegram_username: string}) {
   if (!value || typeof value.telegram_username !== 'string' ||

@@ -56,7 +56,7 @@ def get_match_candidates(conn, user_id, candidate_id=None):
                 candidate.city_id,
                 cities.name AS city_name,
                 candidate.description,
-                candidate.favorite_tracks,
+                dam_favorites(candidate.id, candidate.favorite_tracks) AS favorite_tracks,
                 music_profiles.artist_counts,
                 music_profiles.total_tracks,
                 matches.created_at,

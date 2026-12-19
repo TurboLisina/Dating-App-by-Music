@@ -1,3 +1,4 @@
+import { readTracks } from '../tracks';
 import { ApiError, ApiProtocolError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
 import type { Candidate, ReactionType } from '../types/api';
@@ -32,7 +33,7 @@ export function validateCandidate(value: Candidate | null): Candidate | null {
   // Не переносим лишние поля ответа в модель публичной карточки.
   return { id: value.id, name: value.name, age: value.age, city_id: value.city_id,
     city_name: value.city_name, description: value.description, compatibility: value.compatibility,
-    photos: photos.map(({ id, position }) => ({ id, position })), favorite_tracks: [] };
+    photos: photos.map(({ id, position }) => ({ id, position })), favorite_tracks: readTracks(value.favorite_tracks) };
 }
 
 export function displayedScore(value: number) {

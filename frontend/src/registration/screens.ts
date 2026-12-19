@@ -1,3 +1,4 @@
+import { favoriteEditor } from '../ui/favorites';
 import { checkImport, importError, playlistLink, type YandexResult } from './yandex';
 import { ApiError } from '../api/client';
 import type { Endpoints } from '../api/endpoints';
@@ -14,6 +15,7 @@ import { latestSearch } from './search';
 import { planPhotos, profilePatch } from '../profile/model';
 
 export interface RegistrationApi {
+  tracks?: Endpoints['tracks'];
   music: Pick<Endpoints['music'], 'get' | 'search' | 'select'> & Partial<Pick<Endpoints['music'], 'yandex' | 'exportify'>>;
   profile: Pick<Endpoints['profile'], 'get' | 'update'>;
   media: Endpoints['media'];
@@ -819,6 +821,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         message.textContent='';renderGrid();
       };
       page.append(el('p','form-note','От 1 до 6 фотографий. Первое фото будет главным.'),grid,input,form,musicCard,reload);
+      if (api.tracks) page.append(favoriteEditor(profile.favorite_tracks, api.tracks, report));
       renderGrid();
     },activeProfile);
   }
@@ -913,6 +916,7 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
       if (profile.description) info.append(el('p', 'about-text', profile.description));
       card.append(gallery.root, info);
       page.append(card);
+      if (api.tracks) page.append(favoriteEditor(profile.favorite_tracks, api.tracks, report));
       const artists = musicProfile?.artists ?? [];
       if (artists.length) {
         const privateMusic = el('div', 'saved-music');

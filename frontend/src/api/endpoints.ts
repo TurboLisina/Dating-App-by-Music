@@ -22,6 +22,14 @@ export function createEndpoints(api: ApiClient) {
   return {
     auth: () => api.json<AuthResponse>('/auth', { method: 'POST' }),
 
+    tracks: {
+      search: (q: string, signal: AbortSignal) =>
+        api.json<unknown[]>(`/music/tracks/search?${searchQuery(q)}`, { signal }),
+      save: (track_ids: string[]) => api.json<unknown[]>("/music/favorite-tracks", {
+        method: "PUT", json: { track_ids },
+      }),
+    },
+
     registration: {
       get: () => api.json<RegistrationState>('/registration'),
       complete: () => api.json<PublishedState>('/registration/complete', { method: 'POST' }),
