@@ -101,6 +101,7 @@ export type ImportPreview = ImportStats & { saved: false };
 export type ImportSaved = ImportStats & { saved: true; revision: number };
 
 export interface Candidate extends IdResponse {
+  distance_km?: number;
   name: string;
   age: number;
   city_id: number;

@@ -140,3 +140,27 @@ it('не блокирует следующую отличающуюся анке
   await controller.react(3);
   expect(render).toHaveBeenLastCalledWith(expect.objectContaining({kind:'card',candidate:expect.objectContaining({id:72})}));
 });
+
+it('расширяет поиск на время просмотра и передаёт режим при реакции', async () => {
+  const { controller, next, send, render } = setup();
+  next.mockResolvedValueOnce(null).mockResolvedValueOnce({...card, distance_km: 42});
+  await controller.load();
+  await controller.switchArea();
+  expect(next).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({
+    candidate: expect.objectContaining({ distance_km: 42 }),
+  }));
+  await controller.react(2);
+  expect(send).toHaveBeenCalledWith(card.id, 2, true);
+  await controller.switchArea();
+  expect(next).toHaveBeenLastCalledWith(expect.any(AbortSignal), false);
+});
+
+it('предлагает расширить поиск после круга отложенных анкет', async () => {
+  const { controller, next, render } = setup();
+  await controller.load();
+  next.mockResolvedValueOnce({...card, id: 72});
+  await controller.react(3);
+  await controller.react(3);
+  expect(render).toHaveBeenLastCalledWith({kind: 'deferred'});
+});

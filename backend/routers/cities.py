@@ -37,7 +37,7 @@ def search_cities(
         rows = conn.execute(
             """
             SELECT id, name FROM cities
-            WHERE starts_with(LOWER(name), LOWER(%s))
+            WHERE id <> 2000000099 AND starts_with(LOWER(name), LOWER(%s))
             ORDER BY name, id
             LIMIT %s
             """,

@@ -62,7 +62,7 @@ export function favoriteEditor(raw: unknown[], api: Endpoints['tracks'], report:
     const controls = el('div', 'track-controls');
     let pending: AbortController | undefined;
     let saving = false;
-    let hits: Track[] = [];
+    const choices = new Map<string, { add: HTMLButtonElement; mark: HTMLElement }>();
     const cancel = button('Отмена', () => dialog.close(), 'secondary');
     const save = button('Сохранить', async () => {
       if (saving) return;
@@ -85,35 +85,59 @@ export function favoriteEditor(raw: unknown[], api: Endpoints['tracks'], report:
     });
     controls.append(cancel, save);
 
-    function render() {
+    // Сохраняем элементы обложек при изменении списка.
+    function updateControls() {
       heading.textContent = 'Любимые треки · ' + selected.length + '/8';
-      list.replaceChildren();
-      results.replaceChildren();
-      selected.forEach((track, i) => {
-        const row = el('div', 'track-choice');
-        const up = button('↑', () => {
-          selected.splice(i - 1, 0, ...selected.splice(i, 1));
-          render();
-        }, 'track-action');
-        up.disabled = i === 0;
-        up.setAttribute('aria-label', 'Выше · ' + track.title);
-        const remove = button('×', () => { selected.splice(i, 1); render(); }, 'track-action');
-        remove.setAttribute('aria-label', 'Удалить · ' + track.title);
-        row.append(song(track), up, remove);
-        list.append(row);
-      });
-      for (const track of hits) {
-        const added = selected.some(t => t.id === track.id);
-        const add = button('', () => { selected.push(track); render(); }, 'track-choice');
+      for (const [id, { add, mark }] of choices) {
+        const added = selected.some(t => t.id === id);
         add.disabled = added || selected.length >= 8;
-        add.append(song(track), el('span', 'track-action', added ? '✓' : '+'));
+        mark.textContent = added ? '✓' : '+';
+      }
+      list.querySelectorAll<HTMLButtonElement>('button:first-of-type').forEach((up, i) => {
+        up.disabled = i === 0;
+      });
+    }
+
+    function appendRow(track: Track) {
+      const row = el('div', 'track-choice');
+      const up = button('↑', () => {
+        const i = selected.indexOf(track);
+        if (i < 1) return;
+        selected.splice(i - 1, 0, ...selected.splice(i, 1));
+        list.insertBefore(row, row.previousElementSibling);
+        updateControls();
+      }, 'track-action');
+      up.setAttribute('aria-label', 'Выше · ' + track.title);
+      const remove = button('×', () => {
+        selected.splice(selected.indexOf(track), 1);
+        row.remove();
+        updateControls();
+      }, 'track-action');
+      remove.setAttribute('aria-label', 'Удалить · ' + track.title);
+      row.append(song(track), up, remove);
+      list.append(row);
+    }
+
+    function showResults(hits: Track[]) {
+      choices.clear();
+      results.replaceChildren();
+      for (const track of hits) {
+        const add = button('', () => {
+          selected.push(track);
+          appendRow(track);
+          updateControls();
+        }, 'track-choice');
+        const mark = el('span', 'track-action');
+        choices.set(track.id, { add, mark });
+        add.append(song(track), mark);
         results.append(add);
       }
+      updateControls();
     }
 
     input.oninput = () => {
       pending?.abort();
-      hits = [];
+      choices.clear();
       results.replaceChildren();
       note.textContent = '';
       find.disabled = false;
@@ -128,9 +152,9 @@ export function favoriteEditor(raw: unknown[], api: Endpoints['tracks'], report:
       try {
         const data = await api.search(query, request.signal);
         if (request.signal.aborted) return;
-        hits = readTracks(data, 10);
+        const hits = readTracks(data, 10);
         note.textContent = hits.length ? 'Нажми на трек, чтобы добавить' : 'Ничего не найдено';
-        render();
+        showResults(hits);
       } catch (error) {
         if (request.signal.aborted) return;
         if (error instanceof ApiError && [401, 403].includes(error.status)) report(error);
@@ -147,7 +171,8 @@ export function favoriteEditor(raw: unknown[], api: Endpoints['tracks'], report:
     scroll.append(list, note, results);
     dialog.append(heading, search, scroll, controls);
     panel.append(dialog);
-    render();
+    selected.forEach(appendRow);
+    updateControls();
     dialog.showModal();
   }
   refresh();

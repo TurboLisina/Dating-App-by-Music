@@ -33,6 +33,8 @@ export function validateCandidate(value: Candidate | null): Candidate | null {
   // Не переносим лишние поля ответа в модель публичной карточки.
   return { id: value.id, name: value.name, age: value.age, city_id: value.city_id,
     city_name: value.city_name, description: value.description, compatibility: value.compatibility,
+    ...(typeof value.distance_km === 'number' && Number.isFinite(value.distance_km) && value.distance_km >= 0
+      ? {distance_km: value.distance_km} : {}),
     photos: photos.map(({ id, position }) => ({ id, position })), favorite_tracks: readTracks(value.favorite_tracks) };
 }
 
@@ -49,6 +51,13 @@ export function createFeedController(
   let alive = true;
   let request: AbortController | undefined;
   let sending = false;
+  let nearby = false;
+  const deferred = new Set<number>();
+  function switchArea() {
+    if (sending || !alive) return;
+    nearby = !nearby;
+    return load();
+  }
   function set(next: FeedState) {
     if (!alive) return;
     state = next;
@@ -64,13 +73,15 @@ export function createFeedController(
   }
   async function load(deferredId?: number) {
     if (!alive || sending) return;
+    if (deferredId === undefined) deferred.clear();
+    else deferred.add(deferredId);
     request?.abort();
     const current = new AbortController();
     request = current;
     set({ kind: 'loading' });
     try {
-      const candidate = validateCandidate(await api.feed.next(current.signal));
-      if (!current.signal.aborted && alive) set(candidate && candidate.id === deferredId
+      const candidate = validateCandidate(await api.feed.next(current.signal, nearby));
+      if (!current.signal.aborted && alive) set(candidate && deferred.has(candidate.id)
         ? { kind: 'deferred' } : candidate
         ? { kind: 'card', candidate, sending: false } : { kind: 'empty' });
     } catch (error) {
@@ -83,7 +94,9 @@ export function createFeedController(
     sending = true;
     set({ kind: 'card', candidate, sending: true });
     try {
-      const result = await api.reactions.send(candidate.id, type);
+      const result = nearby
+        ? await api.reactions.send(candidate.id, type, true)
+        : await api.reactions.send(candidate.id, type);
       if (!alive) return;
       if (!result || typeof result.matched !== 'boolean' || (result.matched && type !== 1))
         throw new ApiProtocolError();
@@ -97,5 +110,5 @@ export function createFeedController(
       else handle(error, true);
     } finally { sending = false; }
   }
-  return { load, react, dispose() { alive = false; request?.abort(); } };
+  return { load, react, switchArea, get nearby() { return nearby; }, dispose() { alive = false; request?.abort(); } };
 }

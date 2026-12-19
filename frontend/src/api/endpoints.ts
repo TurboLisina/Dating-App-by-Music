@@ -50,8 +50,8 @@ export function createEndpoints(api: ApiClient) {
         form.append('file', file);
         return api.json<Photo>('/media', { method: 'POST', form });
       },
-      get: (id: number, signal?: AbortSignal) =>
-        api.blob(`/media/${id}`, { signal }),
+      get: (id: number, signal?: AbortSignal, nearby = false) =>
+        api.blob(`/media/${id}${nearby ? '?nearby=true' : ''}`, { signal }),
       remove: (id: number) => api.empty(`/media/${id}`, { method: 'DELETE' }),
       order: (media_ids: number[]) =>
         api.empty('/media/order', { method: 'PUT', json: { media_ids } }),
@@ -89,12 +89,13 @@ export function createEndpoints(api: ApiClient) {
     },
 
     feed: {
-      next: (signal?: AbortSignal) => api.json<Candidate | null>('/feed/next', { signal }),
+      next: (signal?: AbortSignal, nearby = false) =>
+        api.json<Candidate | null>(nearby ? '/feed/next?nearby=true' : '/feed/next', { signal }),
     },
 
     reactions: {
-      send: (receiver_id: number, reaction_type: ReactionType) =>
-        api.json<{ matched: boolean }>('/reactions', {
+      send: (receiver_id: number, reaction_type: ReactionType, nearby = false) =>
+        api.json<{ matched: boolean }>(nearby ? '/reactions?nearby=true' : '/reactions', {
           method: 'POST', json: { receiver_id, reaction_type },
         }),
       resetDislikes: () => api.empty('/reactions/dislikes', { method: 'DELETE' }),

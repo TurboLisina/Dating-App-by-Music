@@ -11,7 +11,7 @@ from backend.routers.music import get_music_engine
 router = APIRouter()
 
 
-def get_feed_candidates(conn, user_id, candidate_id=None):
+def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
@@ -30,6 +30,9 @@ def get_feed_candidates(conn, user_id, candidate_id=None):
                 candidate.age,
                 candidate.city_id,
                 cities.name AS city_name,
+                CASE WHEN %s THEN dam_distance_km(
+                    origin.latitude, origin.longitude, cities.latitude, cities.longitude
+                ) END AS distance_km,
                 candidate.description,
                 dam_favorites(candidate.id, candidate.favorite_tracks) AS favorite_tracks,
                 music_profiles.artist_counts,
@@ -55,6 +58,8 @@ def get_feed_candidates(conn, user_id, candidate_id=None):
 
             JOIN cities
                 ON cities.id = candidate.city_id
+
+            JOIN cities AS origin ON origin.id = me.preferred_city_id
 
             JOIN music_profiles
                 ON music_profiles.user_id = candidate.id
@@ -82,14 +87,16 @@ def get_feed_candidates(conn, user_id, candidate_id=None):
                 AND me.age BETWEEN candidate.min_age
                                AND candidate.max_age
 
-                -- Взаимная фильтрация по городу
-                AND (
-                    (
-                        candidate.city_id = me.preferred_city_id
-                        AND me.city_id = candidate.preferred_city_id
-                    )
+                -- В расширенной ленте точка отсчёта — город поиска.
+                AND CASE WHEN %s THEN
+                    candidate.city_id <> me.preferred_city_id
+                    AND origin.latitude IS NOT NULL AND origin.longitude IS NOT NULL
+                    AND cities.latitude IS NOT NULL AND cities.longitude IS NOT NULL
+                ELSE
+                    (candidate.city_id = me.preferred_city_id
+                     AND me.city_id = candidate.preferred_city_id)
                     OR incoming.reaction_type = 1
-                )
+                END
 
                 -- Исключаем обработанные анкеты
                 AND COALESCE(outgoing.reaction_type, 0) NOT IN (1, 2)
@@ -108,9 +115,11 @@ def get_feed_candidates(conn, user_id, candidate_id=None):
                         AND user_b_id = GREATEST(me.id, candidate.id)
                 )
 
-            ORDER BY priority, priority_time, candidate.id
+            ORDER BY (outgoing.reaction_type IS NOT DISTINCT FROM 3
+                      AND incoming.reaction_type IS DISTINCT FROM 1),
+                     distance_km, priority, priority_time, candidate.id
             """,
-            (user_id, candidate_id, candidate_id)
+            (nearby, user_id, candidate_id, candidate_id, nearby)
         )
 
         return cursor.fetchall()
@@ -167,7 +176,8 @@ def select_feed_candidate(engine, own_music, candidates):
 
 @router.get("/feed/next")
 def get_next_profile(
-    user: dict = Depends(require_telegram_user)
+    user: dict = Depends(require_telegram_user),
+    nearby: bool = False,
 ):
     username = user.get("username")
 
@@ -205,11 +215,16 @@ def get_next_profile(
 
             # Получаем подходящие анкеты
             candidates = get_feed_candidates(
-                conn, own_music["id"]
+                conn, own_music["id"], nearby=nearby
             )
 
             if not candidates:
                 return None
+
+            if nearby:
+                # Сравниваем музыку только у ближайших кандидатов.
+                nearest = candidates[0]["distance_km"]
+                candidates = [c for c in candidates if c["distance_km"] == nearest]
 
             # Рассчитываем совместимость
             try:
@@ -245,6 +260,7 @@ def get_next_profile(
         "age": candidate["age"],
         "city_id": candidate["city_id"],
         "city_name": candidate["city_name"],
+        **({"distance_km": round(candidate["distance_km"])} if nearby else {}),
         "description": candidate["description"] or "",
         "favorite_tracks": candidate["favorite_tracks"] or [],
         "photos": photos,

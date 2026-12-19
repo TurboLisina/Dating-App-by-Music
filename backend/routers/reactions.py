@@ -89,6 +89,7 @@ def _create_match_if_mutual(
 @router.post("/reactions")
 def create_reaction(
     reaction: ReactionData,
+    nearby: bool = False,
     user: dict = Depends(require_telegram_user),
 ):
     require_username(user)
@@ -145,7 +146,7 @@ def create_reaction(
 
             raise HTTPException(409, "Reaction already exists")
 
-        if not get_feed_candidates(conn, sender_id, receiver_id):
+        if not get_feed_candidates(conn, sender_id, receiver_id, nearby=nearby):
             raise HTTPException(409, "Candidate unavailable")
 
         # Сохраняем реакцию и возможный мэтч в одной транзакции

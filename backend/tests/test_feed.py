@@ -283,3 +283,50 @@ def test_feed_endpoint(client, feed_users):
 
     # После дизлайка владелец по-прежнему видит своё фото.
     assert client.get(photo_url, headers=candidate_headers).status_code == 200
+
+
+def test_nearby_filters(feed_connection):
+    conn = feed_connection
+    origin, close, far, unknown = range(2000000211, 2000000215)
+    for city, lat in zip((origin, close, far, unknown), (5, 5.1, 6, None)):
+        conn.execute(
+            "INSERT INTO cities VALUES (%s, 'Тест R2', %s, %s)",
+            (city, lat, 50 if lat else None),
+        )
+    me = insert_profile(conn, 900002101, far, gender=1, preferred_gender=2,
+                        preferred_city_id=origin)
+    first = insert_profile(conn, 900002102, close)
+    second = insert_profile(conn, 900002103, far)
+    hidden = [
+        insert_profile(conn, 900002104, unknown),
+        insert_profile(conn, 900002105, close, gender=1),
+        insert_profile(conn, 900002106, close, min_age=60, max_age=80),
+        insert_profile(conn, 900002107, close, status=2),
+        insert_profile(conn, 900002108, close, preferred_gender=2),
+    ]
+    assert not get_feed_candidates(conn, me, first)
+    rows = get_feed_candidates(conn, me, nearby=True)
+    assert [r["id"] for r in rows[:2]] == [first, second]
+    assert 11 < rows[0]["distance_km"] < 12
+    assert not set(hidden).intersection(r["id"] for r in rows)
+    conn.execute("INSERT INTO reactions(sender_id,receiver_id,reaction_type) VALUES (%s,%s,3)",
+                 (me, first))
+    assert get_feed_candidates(conn, me, nearby=True)[0]["id"] == second
+
+
+def test_nearby_photo_and_reaction(client, feed_users):
+    me, headers, other, other_headers, photo, city = feed_users
+    for auth in (headers, other_headers):
+        assert client.post("/api/v1/registration/complete", headers=auth).status_code == 200
+    with get_connection() as conn:
+        conn.execute("UPDATE cities SET latitude=58.014, longitude=56.249 WHERE id=%s", (city,))
+        conn.execute("UPDATE users SET preferred_city_id=1 WHERE id=%s", (me,))
+    url = f"/api/v1/media/{photo}"
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.get(url + "?nearby=true", headers=headers).status_code == 200
+    card = client.get("/api/v1/feed/next?nearby=true", headers=headers).json()
+    assert card["id"] == other and card["distance_km"] == 0
+    data = {"receiver_id": other, "reaction_type": 1}
+    assert client.post("/api/v1/reactions", headers=headers, json=data).status_code == 409
+    assert client.post("/api/v1/reactions?nearby=true", headers=headers, json=data).status_code == 200
+    assert client.get(url + "?nearby=true", headers=headers).status_code == 404
