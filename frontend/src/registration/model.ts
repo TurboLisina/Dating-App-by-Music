@@ -48,7 +48,7 @@ export function filterData(gender: PreferredGender | null, min: string, max: str
   const min_age = Number(min), max_age = Number(max);
   if (!/^\d+$/.test(min) || !/^\d+$/.test(max) || min_age < 18 || max_age < min_age || max_age > 32767)
     return { error: 'Проверь возрастной диапазон: от 18 лет, нижняя граница не больше верхней.' };
-  if (!city || !validId(city.id) || city.id > 2147483647) return { error: 'Выбери город поиска из каталога.' };
+  if (!city || !validId(city.id) || city.id > 2147483647) return { error: 'Укажи город в анкете.' };
   return { value: { preferred_gender: gender, min_age, max_age, preferred_city_id: city.id } };
 }
 

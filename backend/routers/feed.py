@@ -11,7 +11,7 @@ from backend.routers.music import get_music_engine
 router = APIRouter()
 
 
-def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
+def get_feed_candidates(conn, user_id, candidate_id=None):
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
@@ -30,7 +30,7 @@ def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
                 candidate.age,
                 candidate.city_id,
                 cities.name AS city_name,
-                CASE WHEN %s THEN dam_distance_km(
+                CASE WHEN candidate.city_id <> me.city_id THEN dam_distance_km(
                     origin.latitude, origin.longitude, cities.latitude, cities.longitude
                 ) END AS distance_km,
                 candidate.description,
@@ -39,16 +39,14 @@ def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
                 music_profiles.total_tracks,
 
                 CASE
-                    WHEN incoming.reaction_type = 1 THEN 1
                     WHEN outgoing.reaction_type = 3 THEN 3
+                    WHEN incoming.reaction_type = 1 THEN 1
                     ELSE 2
                 END AS priority,
 
                 CASE
-                    WHEN incoming.reaction_type = 1
-                        THEN incoming.created_at
-                    WHEN outgoing.reaction_type = 3
-                        THEN outgoing.created_at
+                    WHEN outgoing.reaction_type = 3 THEN outgoing.created_at
+                    WHEN incoming.reaction_type = 1 THEN incoming.created_at
                 END AS priority_time
 
             FROM active_users AS me
@@ -59,7 +57,7 @@ def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
             JOIN cities
                 ON cities.id = candidate.city_id
 
-            JOIN cities AS origin ON origin.id = me.preferred_city_id
+            JOIN cities AS origin ON origin.id = me.city_id
 
             JOIN music_profiles
                 ON music_profiles.user_id = candidate.id
@@ -87,16 +85,12 @@ def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
                 AND me.age BETWEEN candidate.min_age
                                AND candidate.max_age
 
-                -- В расширенной ленте точка отсчёта — город поиска.
-                AND CASE WHEN %s THEN
-                    candidate.city_id <> me.preferred_city_id
-                    AND origin.latitude IS NOT NULL AND origin.longitude IS NOT NULL
-                    AND cities.latitude IS NOT NULL AND cities.longitude IS NOT NULL
-                ELSE
-                    (candidate.city_id = me.preferred_city_id
-                     AND me.city_id = candidate.preferred_city_id)
+                AND (
+                    candidate.city_id = me.city_id
+                    OR (origin.latitude IS NOT NULL AND origin.longitude IS NOT NULL
+                        AND cities.latitude IS NOT NULL AND cities.longitude IS NOT NULL)
                     OR incoming.reaction_type = 1
-                END
+                )
 
                 -- Исключаем обработанные анкеты
                 AND COALESCE(outgoing.reaction_type, 0) NOT IN (1, 2)
@@ -115,11 +109,12 @@ def get_feed_candidates(conn, user_id, candidate_id=None, *, nearby=False):
                         AND user_b_id = GREATEST(me.id, candidate.id)
                 )
 
-            ORDER BY (outgoing.reaction_type IS NOT DISTINCT FROM 3
-                      AND incoming.reaction_type IS DISTINCT FROM 1),
-                     distance_km, priority, priority_time, candidate.id
+            ORDER BY (outgoing.reaction_type IS NOT DISTINCT FROM 3),
+                     CASE WHEN outgoing.reaction_type = 3 THEN outgoing.created_at END,
+                     (candidate.city_id <> me.city_id),
+                     distance_km NULLS LAST, priority, priority_time, candidate.id
             """,
-            (nearby, user_id, candidate_id, candidate_id, nearby)
+            (user_id, candidate_id, candidate_id)
         )
 
         return cursor.fetchall()
@@ -160,11 +155,12 @@ def select_feed_candidate(engine, own_music, candidates):
         candidate = candidates[0]
         return candidate, calculate_score(candidate)
 
-    # Обычные анкеты: по музыкальной совместимости
+    # Музыку сравниваем только в первом городе очереди.
+    first_city = candidates[0]["city_id"]
     scored = [
         (candidate, calculate_score(candidate))
         for candidate in candidates
-        if candidate["priority"] == 2
+        if candidate["priority"] == 2 and candidate["city_id"] == first_city
     ]
 
     # При равной совместимости выбираем меньший ID
@@ -177,7 +173,6 @@ def select_feed_candidate(engine, own_music, candidates):
 @router.get("/feed/next")
 def get_next_profile(
     user: dict = Depends(require_telegram_user),
-    nearby: bool = False,
 ):
     username = user.get("username")
 
@@ -214,17 +209,9 @@ def get_next_profile(
                 raise HTTPException(503, "Music profile unavailable")
 
             # Получаем подходящие анкеты
-            candidates = get_feed_candidates(
-                conn, own_music["id"], nearby=nearby
-            )
-
+            candidates = get_feed_candidates(conn, own_music["id"])
             if not candidates:
                 return None
-
-            if nearby:
-                # Сравниваем музыку только у ближайших кандидатов.
-                nearest = candidates[0]["distance_km"]
-                candidates = [c for c in candidates if c["distance_km"] == nearest]
 
             # Рассчитываем совместимость
             try:
@@ -260,7 +247,7 @@ def get_next_profile(
         "age": candidate["age"],
         "city_id": candidate["city_id"],
         "city_name": candidate["city_name"],
-        **({"distance_km": round(candidate["distance_km"])} if nearby else {}),
+        **({"distance_km": round(candidate["distance_km"])} if candidate["distance_km"] is not None else {}),
         "description": candidate["description"] or "",
         "favorite_tracks": candidate["favorite_tracks"] or [],
         "photos": photos,

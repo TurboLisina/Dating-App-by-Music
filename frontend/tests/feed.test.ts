@@ -141,22 +141,20 @@ it('не блокирует следующую отличающуюся анке
   expect(render).toHaveBeenLastCalledWith(expect.objectContaining({kind:'card',candidate:expect.objectContaining({id:72})}));
 });
 
-it('расширяет поиск на время просмотра и передаёт режим при реакции', async () => {
+it('сразу показывает следующую анкету из другого города', async () => {
   const { controller, next, send, render } = setup();
-  next.mockResolvedValueOnce(null).mockResolvedValueOnce({...card, distance_km: 42});
   await controller.load();
-  await controller.switchArea();
-  expect(next).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
-  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({
-    candidate: expect.objectContaining({ distance_km: 42 }),
-  }));
+  next.mockResolvedValueOnce({...card, id: 72, city_id: 11, city_name: 'Краснокамск', distance_km: 30});
   await controller.react(2);
-  expect(send).toHaveBeenCalledWith(card.id, 2, true);
-  await controller.switchArea();
-  expect(next).toHaveBeenLastCalledWith(expect.any(AbortSignal), false);
+  expect(next).toHaveBeenLastCalledWith(expect.any(AbortSignal));
+  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({
+    candidate: expect.objectContaining({ id: 72, distance_km: 30 }),
+  }));
+  await controller.react(1);
+  expect(send).toHaveBeenLastCalledWith(72, 1);
 });
 
-it('предлагает расширить поиск после круга отложенных анкет', async () => {
+it('останавливает показ после круга отложенных анкет', async () => {
   const { controller, next, render } = setup();
   await controller.load();
   next.mockResolvedValueOnce({...card, id: 72});

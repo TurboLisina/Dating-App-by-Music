@@ -21,6 +21,10 @@ export function personCard(candidate: Candidate, getPhoto: Endpoints['media']['g
   const details = el('div', 'feed-identity');
   const name = el('div', 'feed-person');
   name.append(el('h1', '', candidate.name + ', ' + candidate.age), el('p', '', candidate.city_name));
+  if (candidate.distance_km !== undefined) {
+    const distance = candidate.distance_km < 1 ? 'Менее 1 км' : '≈ ' + candidate.distance_km + ' км';
+    name.append(el('p', 'form-note', distance + ' от твоего города'));
+  }
   details.append(name, compatibilityRing(candidate.compatibility));
   root.append(gallery.root, details);
   if (candidate.description.trim()) root.append(el('p', 'feed-description', candidate.description));

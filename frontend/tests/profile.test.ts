@@ -28,6 +28,6 @@ describe('Редактирование опубликованного профи
  });
  it('сводка фильтров без выдуманного названия города',()=>{
    expect(filterSummary({preferred_gender:0,min_age:18,max_age:30,preferred_city_id:1},profile)).toBe('Все · 18–30 лет · Пермь');
-   expect(filterSummary({preferred_gender:1,min_age:20,max_age:25,preferred_city_id:3},profile)).toBe('Парни · 20–25 лет · Другой город');
+   expect(filterSummary({preferred_gender:1,min_age:20,max_age:25,preferred_city_id:3},profile)).toBe('Парни · 20–25 лет · Пермь');
  });
 });

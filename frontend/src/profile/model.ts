@@ -41,6 +41,6 @@ export function planPhotos(original: number[], desired: number[]): PhotoOperatio
 export function filterSummary(filters: SavedFilters, profile: OwnProfile) {
   const who = filters.preferred_gender === 0 ? 'Все' : filters.preferred_gender === 1 ? 'Парни' : filters.preferred_gender === 2 ? 'Девушки' : 'Пол не выбран';
   const ages = filters.min_age !== null && filters.max_age !== null ? filters.min_age+'–'+filters.max_age+' лет' : 'Возраст не выбран';
-  const city = filters.preferred_city_id === profile.city_id && profile.city_name ? profile.city_name : filters.preferred_city_id ? 'Другой город' : 'Город не выбран';
+  const city = profile.city_name || 'Город не выбран';
   return [who,ages,city].join(' · ');
 }

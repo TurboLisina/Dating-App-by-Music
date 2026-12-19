@@ -34,7 +34,9 @@ export function validateMatch(value: Candidate, expectedId: number): Candidate {
   const photos = value.photos.map(photo).sort((a,b) => a.position-b.position);
   if (photos.some((p,i) => p.position !== i+1) ||
       new Set(photos.map(p=>p.id)).size !== photos.length) throw new ApiProtocolError();
-  return {...base, description: value.description, photos, favorite_tracks: readTracks(value.favorite_tracks)};
+  return {...base, description: value.description, photos, favorite_tracks: readTracks(value.favorite_tracks),
+    ...(typeof value.distance_km === 'number' && Number.isFinite(value.distance_km) && value.distance_km >= 0
+      ? {distance_km: value.distance_km} : {})};
 }
 export function telegramContactUrl(value: {telegram_username: string}) {
   if (!value || typeof value.telegram_username !== 'string' ||

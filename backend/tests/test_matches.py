@@ -127,3 +127,14 @@ def test_delete_match(client, reaction_users, react):
         assert response.json() == []
 
     create_match(react, reaction_users)
+
+
+def test_match_distance_uses_profile_city(client, reaction_users, react):
+    (a, headers), (b, _) = reaction_users
+    create_match(react, reaction_users)
+    with get_connection() as conn:
+        conn.execute("UPDATE users SET city_id=11 WHERE id=%s", (a,))
+        conn.execute("UPDATE users SET city_id=1 WHERE id=%s", (b,))
+    card = client.get(f"/api/v1/matches/{b}", headers=headers).json()
+    assert card["city_name"] == "Пермь"
+    assert card["distance_km"] == 30

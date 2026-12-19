@@ -41,11 +41,11 @@ def update_filters(
             SET preferred_gender = %s,
                 min_age = %s,
                 max_age = %s,
-                preferred_city_id = %s,
+                preferred_city_id = COALESCE(city_id, %s),
                 updated_at = NOW()
             WHERE telegram_id = %s
                 AND status IN (0, 1, 2)
-            RETURNING id
+            RETURNING preferred_city_id
             """,
             (
                 filters.preferred_gender,
@@ -59,7 +59,7 @@ def update_filters(
         if result is None:
             raise HTTPException(403, "Update unavailable")
 
-    return filters.model_dump()
+    return {**filters.model_dump(), "preferred_city_id": result[0]}
 
 
 @router.get("/filters")
@@ -74,7 +74,7 @@ def get_filters(
             SELECT preferred_gender,
                    min_age,
                    max_age,
-                   preferred_city_id
+                   COALESCE(city_id, preferred_city_id)
             FROM users
             WHERE telegram_id = %s
                 AND status IN (0, 1, 2)

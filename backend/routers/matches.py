@@ -55,6 +55,9 @@ def get_match_candidates(conn, user_id, candidate_id=None):
                 ))::int AS age,
                 candidate.city_id,
                 cities.name AS city_name,
+                CASE WHEN candidate.city_id <> viewer.city_id THEN dam_distance_km(
+                    origin.latitude, origin.longitude, cities.latitude, cities.longitude
+                ) END AS distance_km,
                 candidate.description,
                 dam_favorites(candidate.id, candidate.favorite_tracks) AS favorite_tracks,
                 music_profiles.artist_counts,
@@ -63,6 +66,8 @@ def get_match_candidates(conn, user_id, candidate_id=None):
                 1 AS priority
 
             FROM matches
+            JOIN users AS viewer ON viewer.id = %s
+            JOIN cities AS origin ON origin.id = viewer.city_id
 
             JOIN users AS candidate
                 ON candidate.id = CASE
@@ -90,7 +95,7 @@ def get_match_candidates(conn, user_id, candidate_id=None):
             ORDER BY matches.created_at DESC, candidate.id
             """,
             (
-                user_id, user_id, user_id,
+                user_id, user_id, user_id, user_id,
                 candidate_id, candidate_id
             )
         )
@@ -211,6 +216,8 @@ def get_match_profile(
         "age": candidate["age"],
         "city_id": candidate["city_id"],
         "city_name": candidate["city_name"],
+        **({"distance_km": round(candidate["distance_km"])}
+           if candidate["distance_km"] is not None else {}),
         "description": candidate["description"] or "",
         "favorite_tracks": candidate["favorite_tracks"] or [],
         "photos": photos,

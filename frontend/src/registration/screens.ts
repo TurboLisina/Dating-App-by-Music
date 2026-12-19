@@ -875,19 +875,15 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
         };
       });
       updateAgeSummary();
-      const cityId = saved.preferred_city_id ?? profile.city_id;
-      const city = cityPicker('Город поиска', cityId ? {
-        id: cityId,
-        name: cityId === profile.city_id && profile.city_name ? profile.city_name : 'Сохранённый город',
-      } : null);
+      const city = profile.city_id ? {id: profile.city_id, name: profile.city_name ?? ''} : null;
       const form = el('div', 'registration-form');
-      form.append(gender.group, el('span', 'field-label', 'Возраст'), ages, ageSummary, city.wrap);
+      form.append(gender.group, el('span', 'field-label', 'Возраст'), ages, ageSummary);
       page.append(form);
       changed = () => gender.get() !== saved.preferred_gender ||
         Number(min.value) !== saved.min_age || Number(max.value) !== saved.max_age ||
-        (city.get()?.id ?? null) !== saved.preferred_city_id;
+        profile.city_id !== saved.preferred_city_id;
       done(editing ? 'Сохранить изменения' : 'Продолжить', () => {
-        const data = filterData(gender.get(), min.value, max.value, city.get());
+        const data = filterData(gender.get(), min.value, max.value, city);
         if (data.error !== undefined) { message.textContent = data.error; return; }
         void run(async () => {
           if (changed()) await api.filters.save(data.value);

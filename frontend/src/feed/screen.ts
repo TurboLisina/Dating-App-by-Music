@@ -32,10 +32,6 @@ export function mountFeed(root: HTMLElement, page: HTMLElement, actions: FeedAct
     page.replaceChildren();
     page.scrollTop = 0;
   }
-  function areaButton() {
-    return button(controller.nearby ? 'Вернуться к городу поиска' : 'Искать в ближайших городах',
-      () => void controller.switchArea(), 'secondary');
-  }
   function showCard(candidate: Candidate, sending: boolean) {
     if (currentCard === candidate) {
       reactionButtons.forEach(b => { b.disabled = sending; });
@@ -44,17 +40,9 @@ export function mountFeed(root: HTMLElement, page: HTMLElement, actions: FeedAct
     }
     clear();
     currentCard = candidate;
-    const nearby = controller.nearby;
-    const card = personCard(candidate,
-      (id, signal) => actions.api.media.get(id, signal, nearby), actions.accessChanged);
+    const card = personCard(candidate, actions.api.media.get, actions.accessChanged);
     disposeGallery = card.dispose;
     page.append(card.root);
-    if (nearby) {
-      if (candidate.distance_km !== undefined) {
-        page.append(el('p', 'form-note', 'От города поиска · ≈ ' + candidate.distance_km + ' км'));
-      }
-      page.append(areaButton());
-    }
     footer.hidden = false;
     const reactions: [ReactionType, string, 'dislike' | 'later' | 'heart', string][] = [
       [2, 'Дизлайк', 'dislike', 'dislike'],
@@ -82,11 +70,11 @@ export function mountFeed(root: HTMLElement, page: HTMLElement, actions: FeedAct
       page.append(loading);
     } else if (state.kind === 'empty') {
       const empty = statusView('Пока все анкеты просмотрены', 'Новые знакомства появятся, когда найдутся подходящие анкеты.', 'search');
-      empty.append(areaButton(), button('Обновить ленту', () => void controller.load(), 'secondary'));
+      empty.append(button('Обновить ленту', () => void controller.load(), 'secondary'));
       page.append(empty);
     } else if (state.kind === 'deferred') {
       const deferred = statusView('Анкета отложена', 'Других подходящих анкет пока нет. Можно вернуться позже или продолжить просмотр.', 'later');
-      deferred.append(areaButton(), button('Продолжить просмотр', () => void controller.load()),
+      deferred.append(button('Продолжить просмотр', () => void controller.load()),
         button('Симпатии', () => actions.navigate('/matches'), 'secondary'));
       page.append(deferred);
     } else if (state.kind === 'matched') {

@@ -196,7 +196,6 @@ def upload_photo(
 @router.get("/media/{media_id}")
 def get_photo(
     media_id: int,
-    nearby: bool = False,
     user: dict = Depends(require_telegram_user)
 ):
     with get_connection() as conn:
@@ -266,7 +265,7 @@ def get_photo(
             else:
                 # Если мэтча нет, проверяем правила ленты
                 candidates = get_feed_candidates(
-                    conn, viewer_id, owner_id, nearby=nearby
+                    conn, viewer_id, owner_id
                 )
 
                 if not candidates:
