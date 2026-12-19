@@ -10,10 +10,24 @@ export function phonePhotoSize(width: number, height: number) {
 export async function preparePhoto(file: File): Promise<File> {
   const error = photoError(file);
   if (!error) return file;
-  if (file.type !== 'image/jpeg' || file.size <= MAX_PHOTO_BYTES || file.size > 24 * 1024 * 1024 ||
-      typeof createImageBitmap !== 'function') throw new Error(error);
+  if (!file.size || file.size > 24 * 1024 * 1024) throw new Error(error);
+  if (['image/heic', 'image/heif', 'image/avif'].includes(file.type) && file.size <= MAX_PHOTO_BYTES) return file;
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/avif'].includes(file.type)) throw new Error(error);
   try {
-    const bitmap = await createImageBitmap(file);
+    let bitmap: ImageBitmap | HTMLImageElement;
+    const url = URL.createObjectURL(file);
+    try {
+      try { bitmap = await createImageBitmap(file); }
+      catch {
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('Decode'));
+          img.src = url;
+        });
+        bitmap = img;
+      }
+    } finally { URL.revokeObjectURL(url); }
     try {
       if (bitmap.width * bitmap.height > 64_000_000) throw new Error('Dimensions');
       const canvas = document.createElement('canvas');
@@ -26,6 +40,6 @@ export async function preparePhoto(file: File): Promise<File> {
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
       if (!blob || photoError(blob)) throw new Error('Encoding');
       return new File([blob], 'photo.jpg', { type: blob.type });
-    } finally { bitmap.close(); }
+    } finally { if ('close' in bitmap) bitmap.close(); }
   } catch { throw new Error(error); }
 }

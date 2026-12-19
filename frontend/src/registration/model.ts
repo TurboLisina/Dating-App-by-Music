@@ -84,6 +84,9 @@ export function requestMessage(error: unknown) {
     if (error.status === 415) return 'Формат файла не поддерживается или фото повреждено.';
     if (error.status === 422) return 'Сервер не принял данные. Проверь заполненные поля.';
     if (error.status === 429) return 'Слишком много запросов. Попробуй чуть позже.';
+    return `Ошибка сервера HTTP ${error.status}.`;
   }
+  if (error instanceof Error && error.message.startsWith('Обновление профиля: ')) return error.message;
+  if (error instanceof Error && error.name === 'ApiProtocolError') return 'Некорректный ответ сервера.';
   return 'Не удалось связаться с сервером. Проверь подключение и повтори попытку.';
 }

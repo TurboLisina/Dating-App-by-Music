@@ -1,4 +1,5 @@
 import os
+import logging
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -6,6 +7,9 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import Response
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
+
+register_heif_opener()
 from pydantic import BaseModel, Field, StrictInt
 
 from backend.database import get_connection
@@ -110,6 +114,8 @@ def upload_photo(
 ):
     # Проверяем размер файла
     data = file.file.read(MAX_FILE_SIZE + 1)
+    logger = logging.getLogger("uvicorn.error")
+    logger.info("Photo upload: bytes=%s mime=%s", len(data), file.content_type)
 
     if len(data) > MAX_FILE_SIZE:
         raise HTTPException(413, "File is too large")
@@ -118,7 +124,8 @@ def upload_photo(
     try:
         with Image.open(BytesIO(data)) as source:
 
-            if source.format not in ("JPEG", "PNG", "WEBP"):
+            logger.info("Photo decoded: format=%s size=%sx%s", source.format, source.width, source.height)
+            if source.format not in ("JPEG", "PNG", "WEBP", "HEIF", "AVIF"):
                 raise HTTPException(415, "Unsupported image format")
 
             if source.width * source.height > MAX_PIXELS:
@@ -141,6 +148,7 @@ def upload_photo(
 
             # Проверяем пользователя и блокируем строку
             user_id, _ = get_media_owner(conn, user)
+            logger.info("Photo storage: user_id=%s", user_id)
 
             # Проверяем занятые позиции фотографий
             rows = conn.execute(
@@ -178,6 +186,7 @@ def upload_photo(
             ).fetchone()
 
     except Exception:
+        logger.exception("Photo storage failed")
         if storage_key is not None:
             try:
                 remove_photo(storage_key)

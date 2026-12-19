@@ -612,17 +612,24 @@ export function mountRegistration(root: HTMLElement, page: HTMLElement, requeste
 
       async function mutate(operation: () => Promise<unknown>) {
         await run(async () => {
+          let operationError: unknown;
           try {
             await operation();
+          } catch (error) {
+            operationError = error;
           } finally {
             needsRefresh = true;
             // Даже если ответ потерялся, перечитываем сохранённый сервером список.
-            const fresh = await api.profile.get();
+            const fresh = await api.profile.get().catch(error => {
+              throw new Error('Обновление профиля: ' + requestMessage(error) +
+                (operationError ? ' Загрузка: ' + requestMessage(operationError) : ''));
+            });
             if (lifetime.signal.aborted) return;
             items = [...fresh.photos].sort((a, b) => a.position - b.position);
             needsRefresh = false;
             renderGrid();
           }
+          if (operationError) throw operationError;
         }, renderControls);
       }
 
